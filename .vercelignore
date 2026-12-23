@@ -1,0 +1,12 @@
+/.git/
+/.ssh/
+/.vercel/
+/.legacy/
+/.preview/
+/originals/
+/references/
+/node_modules/
+/dist/
+.env*
+*.pem
+*.key

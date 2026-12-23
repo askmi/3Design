@@ -1,0 +1,13 @@
+<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Erding Pearl · Ванная</title>
+<link rel="stylesheet" href="scene.css">
+<div id="load">Загрузка интерьера…</div><header><div><small>ВАННАЯ &nbsp; / &nbsp; 3D</small><b>Erding Pearl</b></div><div><button id="probe">Образец</button> <button id="finish" title="Переключить освещение дерева">Тёмный дуб</button> <button id="light">Вечер</button> <button id="save">↓ GLB</button></div></header>
+<div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div>
+<footer><nav id="views"></nav><div id="help">Потяните для поворота · WASD или стрелки для движения · Колесо для приближения</div></footer>
+<dialog id="check"><button id="close" aria-label="Закрыть">×</button><h2>WOODECO · PS3143BW</h2><div id="choose"><button>Дверь</button> <button>Шкаф</button> <button>Полка</button></div><div id="pair"><label>Фото из магазина<canvas id="photo"></canvas></label><label>Материал в 3D<canvas id="proof"></canvas></label></div><div id="result"></div></dialog>
+<script>
+window.onerror=(m)=>{document.querySelector('#load').textContent=m}
+const libs=/*LIB*/,imports={}
+for(const [k,v] of Object.entries(libs))imports[k]=URL.createObjectURL(new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:'text/javascript'}))
+const m=document.createElement('script');m.type='importmap';m.textContent=JSON.stringify({imports});document.head.append(m)
+</script>
+<script type="module">/*SCENE*/</script></html>

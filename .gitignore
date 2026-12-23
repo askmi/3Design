@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.preview/
+.legacy/
+.DS_Store
+*.log
+.env*
+/originals/
+/references/
+*.zip
+/.ssh/
+/.vercel/
+*.pem
+*.key

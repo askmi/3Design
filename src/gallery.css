@@ -1,0 +1,27 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f6f4ef;color:#322d28;font:15px/1.45 system-ui,sans-serif}
+header,main,nav,footer,#controls:not([hidden]){display:flex;align-items:center}
+header,footer{justify-content:space-between}
+header{padding:20px 4vw;border-bottom:1px solid #dedbd3;gap:20px}
+strong{font:600 29px Georgia;letter-spacing:-1.5px}
+a,button{color:inherit;text-decoration:none;cursor:pointer}
+button{border:0;background:none;font:inherit}
+nav{gap:clamp(14px,2.5vw,40px);font-size:14px}
+nav a{padding:6px 0;color:#766c63}nav .active,nav a:hover{box-shadow:inset 0 -1px;color:#261f19}
+.tour{background:#302b25;color:white;padding:12px 20px;border-radius:30px;white-space:nowrap}
+main{align-items:stretch;gap:4vw;padding:4vh 4vw 0}
+section{width:clamp(225px,22vw,350px)}
+small{font-size:11px;letter-spacing:2px;color:#806d59;white-space:pre}
+h1{font:normal clamp(36px,4vw,78px)/1 Georgia;margin:16px 0 8px;letter-spacing:-.04em}
+p{margin:0;color:#75695e}
+#choices{margin-top:4vh;overflow:auto;max-height:calc(90dvh - 255px);scrollbar-width:thin}
+#choices button{display:block;width:100%;padding:11px 6px;text-align:left;border-top:1px solid #ddd6cc;color:#73685e;white-space:nowrap;font-size:14px}
+#choices .active,#choices button:hover{color:#28201a;font-weight:600;background:#ebe6de}
+article{flex:1;min-width:0}
+#full{display:block;background:#eae6e0;cursor:zoom-in}
+#hero{display:block;width:100%;height:calc(92dvh - 156px);object-fit:contain}
+footer{min-height:65px;font-size:14px}
+#controls{gap:16px;font-size:12px;font-variant-numeric:tabular-nums}
+footer button{height:37px;width:37px;border:1px solid #c5bcb2;border-radius:50%;font-size:18px}
+@media(max-width:940px){header{flex-wrap:wrap;gap:10px;padding:12px 4vw}nav{order:3;overflow:auto;width:100%;gap:22px}
+main{display:block;padding-top:22px}section{width:auto}h1{font-size:38px;margin:6px 0}#choices{display:flex;gap:12px;margin:16px 0;max-height:none}#choices button{width:auto;font-size:13px}#hero{height:clamp(270px,calc(100dvh - 360px),80vh)}.tour{font-size:13px;padding:9px 16px}#controls{gap:9px}}
