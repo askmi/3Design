@@ -11,12 +11,10 @@ await page.goto(pathToFileURL(path.resolve('dist/bathroom/index.html')).href)
 await page.waitForFunction(()=>window.capture!==undefined,null,{timeout:100000})
 const scale=+process.argv[2]||4
 fs.mkdirSync('.preview',{recursive:true})
-await page.getByText('Образец',{exact:true}).click()
 for(let i=0;i<3;i++){
- await page.evaluate(i=>window.inspectWood(i),i)
- await page.locator('#check').screenshot({path:'.preview/material-'+i+'.png'})
+ const image=await page.evaluate(i=>window.captureWood(i),i)
+ fs.writeFileSync('.preview/material-'+i+'.png',Buffer.from(image.split(',')[1],'base64'))
 }
-await page.locator('#close').click()
 for(let [n,file,w,h] of [['Текстура','grain',490,440],['Дверь','door',540,490],['Полка','shelf',620,395],['Душ','shower',510,550],['Трап','drain',650,420],['Унитаз','wc',555,560],['Электрика','switches',580,430],['Полки у зеркала','shelves',478,620],['Глубина','depth',560,500],['Выступ','return',530,560],['Разделение','divider',580,455],['Лейка','wand',460,540],['Раковина','sink',580,430],['Умывальник','mirror',500,550],['Сверху','plan',430,560],['Полотенцесушитель','rail',540,490]]){
  if(scale===1&&!['door','grain','shelf','shower','mirror'].includes(file))continue
  let data=await page.evaluate(args=>window.capture(...args),[n,w*scale,h*scale]);fs.writeFileSync((scale===1?'.preview/':'assets/renders/bathroom/')+file+'.png',Buffer.from(data.split(',')[1],'base64'));console.log(file)}

@@ -15,6 +15,11 @@ function tex(t){t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.MirroredRepeatWr
 tex(tileMap)
 // One physical scale across doors, cabinet and vanity, including their sides.
 const board=await new T.TextureLoader().loadAsync('data:image/png;base64,DECOR_DATA')
+const originalWood={
+ id:'woodeco',name:'Ambiente Noce Oak',code:'PS3143BW',manufacturer:'WOODECO',
+ thumbnail:board.image.src
+}
+const woodCatalog=[originalWood,...(/*WOOD_OPTIONS*/ [])]
 const density=1800, atlasW=1536, atlasH=2048
 function oakMap(){
  const canvas=document.createElement('canvas');canvas.width=atlasW;canvas.height=atlasH
@@ -74,7 +79,7 @@ function mat(color,roughness=.5,metalness=0,props={}){
  float side=.913-abs(x), rear=min(1.45-z,abs(z+(x>.087?.600:1.402))), top=2.6-y;
  float ao=1.-.36*fade(y,.08)-.21*fade(top,.11)-.21*fade(side,.085)-.18*fade(rear,.09);
  if(y<.02){ao*=1.-.77*fade(max(.80-z,0.),.075)*smoothstep(.25,.37,abs(x));ao*=1.-.58*exp(-sq((x-.512)/.242)-sq((z+.35)/.34));}
- if(z>.85 && y<.469)ao*=1.-(.59-.46*fade(z-.85,.29))*(1.-smoothstep(.306,.35,abs(x)));
+ if(z>.85 && y<.30)ao*=1.-(.59-.46*fade(z-.85,.29))*(1.-smoothstep(.306,.35,abs(x)));
  bool niche=(z< -1.401 && x<.084 && x>-.622)||(z<-.6001 && x>.1186 && x<.8985);
  if(z<-.58 && x>.087)ao*=1.-.33*exp(-sq((x-.512)/.23)-sq((y-.31)/.21));
  if(z>1.25 && y>1.1165)ao*=1.-.18*fade(abs(x)-.619,.032)*smoothstep(1.26,1.315,z);
@@ -91,7 +96,7 @@ function mat(color,roughness=.5,metalness=0,props={}){
 
 
  if(y<.03)ao*=1.-.53*exp(-sq((x-.512)/.20)-sq((z+.40)/.26));
- if(z>.74 && z<.90 && y<.863)ao*=1.-.61*fade(y-.863,.038);
+ if(z>.74 && z<.90 && y<.852)ao*=1.-.61*fade(y-.852,.038);
  if(z>1.24 && y>1.12 && abs(x)<.613)ao*=1.-.22*fade(y-1.12,.085)*smoothstep(1.26,1.45,z);
  if(z< -1.23 && y>.7 && y<1.07)ao*=1.-.34*exp(-sq((x+.513)/.051)-sq((y-.914)/.067))-.34*exp(-sq((x+.372)/.051)-sq((y-.914)/.067));
  if(z>1.3 && abs(x)>.624 && y>1.1165)ao*=1.-.26*smoothstep(1.30,1.43,z);
@@ -110,10 +115,10 @@ function mat(color,roughness=.5,metalness=0,props={}){
  };return m}
 const woods=[]
 function wood(map){
- const raw=new T.MeshBasicMaterial({map,color:0xd0cecc,toneMapped:false})
- const lit=mat(0xd0cecc,.91,0,{map,envMapIntensity:.15})
- raw.name=map.name;lit.name=map.name+' • свет'
- woods.push([raw,lit]);return raw
+ const material=new T.MeshBasicMaterial({map,color:0xd0cecc,toneMapped:false})
+ material.name=map.name
+ woods.push(material)
+ return material
 }
 const stone=mat(0xffffff,.43,0,{map:tileMap,bumpMap:tileMap,bumpScale:.0015}),noce=wood(wide),doorNoce=wood(tall),shelfNoce=wood(short),black=mat(0x191817,.34,.37),jet=mat(0x111111,.22,.15),chrome=mat(0xeeeeee,.175,.96,{envMapIntensity:2.5}),dark=mat(0x302923,.65),grout=mat(0xb4a799),white=mat(0xfffaf2),metal=mat(0x8a8179,.34,.65),glass=mat(0x151519,.105,.48,{envMapIntensity:1.6}),amber=mat(0x38231a,.21,.18),mix=mat(0x59524a),led=new T.MeshBasicMaterial({color:0xffe4b4,toneMapped:false})
 shelfNoce.name='WOODECO PS3143BW • полка';noce.name='WOODECO PS3143BW • образец • фасады';doorNoce.name='WOODECO PS3143BW • образец • дверь'
@@ -268,6 +273,7 @@ for(let x of [-.104,.006,.116]){
 }
 // The mirror and both shelving bays share the finished wall plane z=1.450.
 const shelfDepth=.150, worktopDepth=.600, tileThickness=.0105, halfMirror=.613
+const worktopHeight=.916, worktopUnderside=.852, shelfBottom=.30
 const bayWidth=.913-halfMirror-tileThickness
 group('Умывальник • стена зеркала',0,0,1.45,pi)
 const sill=1.1175,ceiling=2.600,cove=.060,shelfT=.018,pitchShelf=(ceiling-sill)/3
@@ -285,7 +291,8 @@ mirror.material.fragmentShader=mirror.material.fragmentShader.replace("blendOver
 mirror.position.set(0,mirrorY,.0076);g.add(mirror)
 const mirrorBackup=box(0,mirrorY,.0076,1.216,mirrorH-.008,.001,mat(0xd7d8d6,.08,.94));mirrorBackup.visible=false
 const startTap=g.children.length
-rod(0,1.026,.006,.029,.012,black,'z');rod(0,1.026,.094,.011,.174,black,'z');rod(0,1.015,.170,.008,.003,jet);pin(.104,1.026,0,.024,.064)
+const tapHeight=1.026
+rod(0,tapHeight,.006,.029,.012,black,'z');rod(0,tapHeight,.094,.011,.174,black,'z');rod(0,tapHeight-.011,.170,.008,.003,jet);pin(.104,tapHeight,0,.024,.064)
 for(const o of g.children.slice(startTap))o.material=gun
 for(const sign of [-1,1]){
  const which=sign<0?'Слева':'Справа'
@@ -310,27 +317,68 @@ for(const sign of [-1,1]){
 
 }
 group('Столешница • 600 мм',0,0,1.45,pi)
-for(const sign of [-1,1])box(sign*.6085,.884,worktopDepth/2,.609,.064,worktopDepth).name='Плита 600 мм'
-group('Подвесная полка',0,0,1.45,pi).scale.set(.913,1,.7752)
-box(0,.657,.386,.653,.376,.718,shelfNoce,.002).name='Подвесная полка • просвет 469 мм'
-box(0,.657,.757,.655,.373,.024,shelfNoce,.002).name='PS3143BW • фасад под умывальником'
-group('Один уклон к стене',0,0,1.45,pi)
-const drop=.040,run=worktopDepth-.010
-box(0,.872,.010+run/2,.608,.047,Math.hypot(run,drop)).rotation.x=-Math.atan(drop/run)
+// A single slab with a continuous front and a recess sloping to the wall.
+const slabVertices=[],slabUVs=[]
+function slabFace(points){
+ const normal=new V().subVectors(new V(...points[1]),new V(...points[0]))
+ normal.cross(new V().subVectors(new V(...points[2]),new V(...points[0])))
+ const plane=Math.abs(normal.y)>1e-7?'top':Math.abs(normal.z)>1e-7?'front':'side'
+ for(let i=1;i<points.length-1;i++)for(const [x,y,z] of [points[0],points[i],points[i+1]]){
+  slabVertices.push(x,y,z)
+  slabUVs.push((plane==='side'?z:x)/1.2,(plane==='top'?z:y)/1.2)
+ }
+}
+const edge=.913,basin=.304,front=worktopDepth,back=.010
+const top=worktopHeight,base=worktopUnderside,drain=top-.040
+for(const [lo,hi,rear,height] of [[-edge,-basin,0,top],[-basin,basin,back,drain],[basin,edge,0,top]]){
+ slabFace([[lo,height,rear],[lo,top,front],[hi,top,front],[hi,height,rear]])
+ slabFace([[lo,base,rear],[lo,height,rear],[hi,height,rear],[hi,base,rear]])
+}
+slabFace([[-basin,drain,back],[-basin,top,back],[-basin,top,front]])
+slabFace([[basin,top,front],[basin,top,back],[basin,drain,back]])
+slabFace([[-edge,base,front],[edge,base,front],[edge,top,front],[-edge,top,front]])
+slabFace([[-edge,base,0],[-edge,base,front],[-edge,top,front],[-edge,top,0]])
+slabFace([[edge,top,0],[edge,top,front],[edge,base,front],[edge,base,0]])
+slabFace([[-edge,base,0],[edge,base,0],[edge,base,front],[-edge,base,front]])
+const slab=new T.BufferGeometry()
+slab.setAttribute('position',new T.Float32BufferAttribute(slabVertices,3))
+slab.setAttribute('uv',new T.Float32BufferAttribute(slabUVs,2))
+slab.computeVertexNormals()
+mesh(slab,stone,0,0,0).name='Сплошная столешница'
 box(0,.875,.005,.608,.006,.010,black)
-box(0,.857,.58,.608,.042,.04)
-for(let x of [-.305,.305])box(x,.85,.30,.003,.04,.590)
-// Front geometry uses calibrated UVs on the manufacturer's product photos.
+group('Подвесная полка',0,0,1.45,pi).scale.set(.913,1,.7752)
+const frontHeight=worktopUnderside-shelfBottom
+box(0,shelfBottom+frontHeight/2,.386,.653,frontHeight,.718,shelfNoce,.002).name='Подвесная полка • просвет 300 мм'
+box(0,shelfBottom+frontHeight/2,.757,.655,frontHeight,.024,shelfNoce,.002).name='PS3143BW • фасад под умывальником'
+// Product photos supply the shapes and markings of the controls.
 const photoSet=await Promise.all(['WASH_DATA','DRY_DATA'].map(data=>new T.TextureLoader().loadAsync('data:image/png;base64,'+data)))
-const gunSide=mat(0x72665b,.39,.48), bezel=mat(0x252426,.25,.51)
+const applianceBody=mat(0x646267,.94,0,{envMapIntensity:.14})
+const applianceRim=mat(0x38373a,.78,0,{envMapIntensity:.14})
+// Subtle reflected light on the opaque pane, with no image of the drum.
+const reflection=document.createElement('canvas')
+reflection.width=reflection.height=128
+const reflectionContext=reflection.getContext('2d')
+const softLight=reflectionContext.createRadialGradient(38,31,0,38,31,80)
+softLight.addColorStop(0,'#9c9b99')
+softLight.addColorStop(.48,'#393d41')
+softLight.addColorStop(1,'#07090c')
+reflectionContext.fillStyle=softLight
+reflectionContext.fillRect(0,0,128,128)
+const reflectionMap=tex(new T.CanvasTexture(reflection))
+const applianceGlass=new T.MeshPhysicalMaterial({
+ color:0x171b20,roughness:.34,envMapIntensity:.65,clearcoat:.45,clearcoatRoughness:.28,
+ emissive:0xb5bdc5,emissiveMap:reflectionMap,emissiveIntensity:.18
+})
+applianceBody.name='Тёмный матовый корпус'
+applianceRim.name='Матовое обрамление люка'
+applianceGlass.name='Непрозрачное тёмное стекло люка'
 for(let i=0;i<2;i++){
  const dr=i===1,sku=dr?'DWD09L90TAEU':'DWF11L90TAEU'
- const depth=dr?.695:.615, height=dr?.852:.850,face=depth-.046,low=.012,H=height-low
+ const depth=dr?.695:.615, height=worktopUnderside,face=depth-.046,low=.012,H=height-low
  group((dr?'Сушильная машина':'Стиральная машина')+' • Dreame L9 '+sku,dr?-.607:.607,0,1.45,pi)
  const map=tex(photoSet[i])
- const paint=mat(0xffebd6,.44,.10,{map,emissive:0xffe6cc,emissiveMap:map,emissiveIntensity:.365})
- paint.name=sku+' • тёплый графит с бронзовым оттенком'
- const smoked=mat(0xffffff,.22,.17,{map,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.42,envMapIntensity:.38})
+ const controls=mat(0xaca9a6,.92,0,{map,envMapIntensity:.1})
+ controls.name=sku+' • матовая панель управления'
  const [left,top,w,h,mid,cy]=dr?[159,78,382,536,349.7,326.9]:[157,75,386,541,350,327]
  const X=x=>.596*((x-left)/w-.5), Y=y=>height-.002-(y-top)*(H-.004)/h
  function panel(geo,x,y,z,m){
@@ -338,24 +386,27 @@ for(let i=0;i<2;i++){
   for(let j=0;j<p.count;j++)uv.setXY(j,(left+((x+p.getX(j))/.596+.5)*w)/700,1-(top+(height-.002-y-p.getY(j))/(H-.004)*h)/700)
   return mesh(geo,m,x,y,z)
  }
- box(0,low+H/2,face/2,.6,H,face,gunSide,.004)
+ box(0,low+H/2,face/2,.6,H,face,applianceBody,.004).name='Корпус машины под столешницей'
  for(let xx of [-.26,.26])for(let zz of [.04,face-.04])rod(xx,.006,zz,.019,.012,black)
- panel(new T.PlaneGeometry(.596,H-.004),0,low+H/2,face+.00035,paint)
  function disk(x,y,r,d,m,material){
   rod(x,y,face+.00045+d/2,r,d,material,'z')
   panel(new T.CircleGeometry(r,96),x,y,face+.0006+d,m)
  }
  const ax=X(mid),ay=Y(cy)
- disk(ax,ay,.273,.018,smoked,bezel)
- disk(ax,ay,.264,.032,smoked,black)
+ disk(ax,ay,.273,.018,applianceRim,applianceRim)
+ disk(ax,ay,.264,.032,applianceRim,applianceRim)
  const lens=new T.CircleGeometry(.253,96)
- panel(lens,ax,ay,depth-.0002,smoked)
- rod(ax,ay,depth-.007,.253,.013,black,'z')
- disk(X(350),Y(dr?112:109),.042,.018,smoked,metal)
- for(let px of [404,436])disk(X(px),Y(dr?112:109),.011,.003,paint,metal)
+ const lensPosition=lens.attributes.position
+ lensPosition.setZ(0,.006)
+ lens.computeVertexNormals()
+ mesh(lens,applianceGlass,ax,ay,depth-.0002)
+ rod(ax,ay,depth-.007,.253,.013,applianceRim,'z')
+ const controlBottom=Y(dr?151:147)
+ panel(new T.PlaneGeometry(.596,height-.002-controlBottom),0,(height-.002+controlBottom)/2,face+.00035,controls)
+ disk(X(350),Y(dr?112:109),.042,.018,controls,applianceRim)
+ for(let px of [404,436])disk(X(px),Y(dr?112:109),.011,.003,controls,applianceRim)
  const [x1,y1,x2,y2]=dr?[168,513,365,604]:[419,547,528,607]
- panel(new T.PlaneGeometry(X(x2)-X(x1),Y(y1)-Y(y2)),X((x1+x2)/2),Y((y1+y2)/2),face+.0017,paint)
- panel(new T.PlaneGeometry(.198,.089),X(231),Y(dr?118:116),face+.002,paint)
+ panel(new T.PlaneGeometry(X(x2)-X(x1),Y(y1)-Y(y2)),X((x1+x2)/2),Y((y1+y2)/2),face+.0017,applianceRim)
 }
 const lamps=[]
 for(let z of [-.83,.68]){
@@ -372,16 +423,91 @@ function view(name){
  document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',o.textContent===name));resize()
 }
 for(let name in positions){let b=document.createElement('button');b.textContent=name;b.onclick=()=>view(name);$('#views').append(b)}
-let useLight=false
-const woodFaces=[]
-model.traverse(o=>{const pair=woods.find(([raw])=>o.material===raw);if(pair)woodFaces.push({o,pair})})
-function finish(lit){
- useLight=lit
- for(const {o,pair} of woodFaces)o.material=pair[lit?1:0]
- $('#finish').textContent=lit?'При освещении':'Тёмный дуб'
- $('#finish').setAttribute('aria-pressed',String(!lit));dirty=true
+const picker=$('#wood-picker'), woodToggle=$('#wood-toggle'), woodStatus=$('#wood-status')
+const woodButtons=new Map()
+const originalNames=woods.map(material=>material.name)
+let selectedWood=originalWood, selectedMap=tall, woodRequest=0
+picker.addEventListener('toggle',event=>{
+ if(event.newState==='open'){
+  keys.clear()
+  woodButtons.get(selectedWood.id)?.focus()
+ }
+})
+
+function applyWood(option,map){
+ selectedWood=option
+ selectedMap=map
+ const original=option===originalWood
+ woods.forEach((material,group)=>{
+  material.map=map
+  material.color.setHex(original?0xd0cecc:0xffffff)
+  material.name=original?originalNames[group]:option.manufacturer+' '+option.code
+ })
+ for(const [id,button] of woodButtons)button.setAttribute('aria-pressed',String(id===option.id))
+ $('#wood-thumbnail').src=option.thumbnail
+ $('#wood-thumbnail').hidden=false
+ woodToggle.title=option.manufacturer+' '+option.code+' · '+option.name
+ dirty=true
 }
-$('#finish').onclick=()=>finish(!useLight)
+
+async function chooseWood(option){
+ const request=++woodRequest
+ if(option===selectedWood){
+  woodStatus.textContent=''
+  $('#save').disabled=false
+  if(picker.matches(':popover-open'))picker.hidePopover()
+  return
+ }
+ woodStatus.textContent='Загружаю '+option.name+'…'
+ $('#save').disabled=true
+ try{
+  const map=option===originalWood?tall:tex(await new T.TextureLoader().loadAsync(option.texture))
+  if(option!==originalWood){
+   // The portrait catalogue image is approximately 2.311 m along the grain.
+   // Use its own aspect ratio for the width and preserve the mesh UV scale.
+   const height=2.311,width=height*map.image.width/map.image.height
+   map.repeat.set(atlasW/density/width,atlasH/density/height)
+   map.offset.set((1-map.repeat.x)/2,(1-map.repeat.y)/2)
+  }
+  if(request!==woodRequest){
+   if(map!==tall)map.dispose()
+   return
+  }
+  const previous=selectedMap
+  applyWood(option,map)
+  if(previous!==tall)previous.dispose()
+  woodStatus.textContent=''
+  if(picker.matches(':popover-open'))picker.hidePopover()
+ }catch(error){
+  if(request===woodRequest)woodStatus.textContent='Декор не загрузился. Можно выбрать его снова.'
+  console.error(error)
+ }finally{
+  if(request===woodRequest)$('#save').disabled=false
+ }
+}
+
+for(const option of woodCatalog){
+ const button=document.createElement('button')
+ button.type='button'
+ const image=new Image()
+ image.src=option.thumbnail;image.alt=''
+ const description=document.createElement('span')
+ const name=document.createElement('strong')
+ name.textContent=option.name
+ const code=document.createElement('span')
+ code.className='wood-code'
+ code.textContent=(option===originalWood?'Твой образец · ':'')+option.manufacturer+' · '+option.code
+ description.append(name,code)
+ const mark=document.createElement('span')
+ mark.textContent='✓';mark.className='wood-mark';mark.setAttribute('aria-hidden','true')
+ button.append(image,description,mark)
+ button.onclick=()=>chooseWood(option)
+ woodButtons.set(option.id,button)
+ $('#wood-options').append(button)
+}
+applyWood(originalWood,tall)
+woodToggle.disabled=false
+
 let drag
 can.onpointerdown=e=>{can.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
 can.onpointerup=can.onpointercancel=()=>drag=null
@@ -393,14 +519,27 @@ can.onpointermove=e=>{if(!drag)return
 can.onwheel=e=>{camera.fov=T.MathUtils.clamp(camera.fov+e.deltaY*(topView?.005:.035),topView?4:25,110);camera.updateProjectionMatrix();dirty=true}
 addEventListener('resize',resize)
 const code=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'})[e.code]||e.code.slice(3).toLowerCase()
-onkeydown=e=>{if(e.code==='Escape')view(viewname);keys.add(code(e))}
+onkeydown=e=>{
+ if(picker.matches(':popover-open'))return
+ if(e.code==='Escape')view(viewname)
+ keys.add(code(e))
+}
 onkeyup=e=>keys.delete(code(e));onblur=()=>keys.clear()
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)};b.onlostpointercapture=()=>keys.delete(b.dataset.k)})
-$('#light').onclick=()=>{let night=mode.value===1;finish(night);mode.value=night?1.15:1;sky.intensity=night?.29:.91;scene.environmentIntensity=night?.13:.28;lamps.forEach(o=>o.intensity=night?.74:1.58);$('#light').textContent=night?'День':'Вечер';dirty=true}
+$('#light').onclick=()=>{
+ const night=mode.value===1
+ mode.value=night?1.15:1
+ sky.intensity=night?.29:.91
+ scene.environmentIntensity=night?.13:.225
+ lamps.forEach(light=>{light.intensity=night?.74:1.58})
+ $('#light').textContent=night?'День':'Вечер'
+ dirty=true
+}
 $('#save').onclick=async()=>{
- const button=$('#save'),wasLit=useLight
+ const button=$('#save')
  button.disabled=true
- finish(false);mirror.visible=false;roof.visible=true;mirrorBackup.visible=true
+ woodToggle.disabled=true
+ mirror.visible=false;roof.visible=true;mirrorBackup.visible=true
  try{
   const data=await new GLTFExporter().parseAsync(model,{binary:true,maxTextureSize:4096})
   const link=document.createElement('a'),url=URL.createObjectURL(new Blob([data]))
@@ -410,8 +549,9 @@ $('#save').onclick=async()=>{
   console.error(error)
   button.textContent='Повторить GLB'
  }finally{
-  finish(wasLit);mirror.visible=true;mirrorBackup.visible=false;roof.visible=!topView;dirty=true
+  mirror.visible=true;mirrorBackup.visible=false;roof.visible=!topView;dirty=true
   button.disabled=false
+  woodToggle.disabled=false
  }
 }
 let prev=0
@@ -426,11 +566,9 @@ function render(ms){
 view('Умывальник');render(0);$('#load').hidden=true
 window.capture=(name,w,h)=>{view(name);R.setPixelRatio(1);R.setSize(w,h,false);camera.aspect=w/h;camera.fov=fov;camera.updateProjectionMatrix();R.render(scene,camera);return can.toDataURL()}
 
-// Reference and material at the same texel density.
-function inspect(id){
- const a=$('#photo'),b=$('#proof'),w=264,h=338
- for(const el of [a,b]){el.width=w;el.height=h}
- a.getContext('2d').drawImage(board.image,118,146,w,h,0,0,w,h)
+// Capture a close-up of each wood surface for render and regression checks.
+window.captureWood=id=>{
+ const w=264,h=338
  const mesh=model.getObjectByName(['Дверь • PS3143BW','PS3143BW • фасад до угла','PS3143BW • фасад под умывальником'][id])
  const cam=new T.OrthographicCamera(-w/2/density,w/2/density,h/2/density,-h/2/density,.001,1)
  const point=mesh.localToWorld(new V(0,id===0?.23:0,0))
@@ -438,12 +576,7 @@ function inspect(id){
  cam.position.copy(point).add(new V(0,0,.12).applyQuaternion(cam.quaternion))
  const ratio=R.getPixelRatio(),size=R.getSize(new T.Vector2())
  R.setPixelRatio(1);R.setSize(w,h,false);R.render(scene,cam)
- b.getContext('2d').drawImage(R.domElement,0,0)
+ const image=can.toDataURL()
  R.setPixelRatio(ratio);R.setSize(size.x,size.y,false);dirty=true
- document.querySelectorAll('#choose button').forEach((o,i)=>o.classList.toggle('on',i===id))
- $('#result').textContent='Фрагмент поверхности 147 × 188 мм · масштаб подобран визуально'
+ return image
 }
-window.inspectWood=inspect
-$('#probe').onclick=()=>{$('#check').showModal();inspect(0)}
-$('#close').onclick=()=>$('#check').close()
-document.querySelectorAll('#choose button').forEach((o,i)=>o.onclick=()=>inspect(i))

@@ -7,6 +7,15 @@ let html=read('src/rooms/bathroom/index.html').replace('<link rel="stylesheet" h
 html=html.replace('WASH_DATA',b64('assets/textures/bathroom/dreame-l9-w1.png')).replace('DRY_DATA',b64('assets/textures/bathroom/dreame-l9-d1.png'))
 html=html.replace("PURA_DATA",b64("assets/models/bathroom/gsi-pura.bin"))
 html=html.replace('DECOR_DATA',b64('assets/textures/bathroom/woodeco.png'))
+const woodOptions=JSON.parse(read('src/rooms/bathroom/wood-options.json')).map(option=>{
+ const root='assets/textures/bathroom/egger/'+option.id
+ return {
+  ...option,
+  texture:'data:image/jpeg;base64,'+b64(root+'.jpg'),
+  thumbnail:'data:image/jpeg;base64,'+b64(root+'-swatch.jpg')
+ }
+})
+html=html.replace('/*WOOD_OPTIONS*/ []',()=>JSON.stringify(woodOptions))
 fs.writeFileSync('dist/bathroom/index.html',html)
 
 fs.copyFileSync('node_modules/three/LICENSE','dist/bathroom/three-license.txt')
