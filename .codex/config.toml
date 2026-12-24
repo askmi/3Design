@@ -1,0 +1,5 @@
+# Настройки Codex для проекта. Блок MCP внизу, если он есть, создаёт npm run agents.
+
+[features]
+# Без этого Codex CLI с версии 0.176 показывает модели только имена навыков, без описаний.
+omit_skill_descriptions = false
