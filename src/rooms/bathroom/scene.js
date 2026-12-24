@@ -124,8 +124,12 @@ const stone=mat(0xffffff,.43,0,{map:tileMap,bumpMap:tileMap,bumpScale:.0015}),no
 shelfNoce.name='WOODECO PS3143BW • полка';noce.name='WOODECO PS3143BW • образец • фасады';doorNoce.name='WOODECO PS3143BW • образец • дверь'
 const model=new T.Group();scene.add(model)
 let g=model
+// Every visible mesh belongs to an entry of objects.json.
+const parts=new Map()
+let part
+function as(id,build){const outer=part;part=id;const result=build();part=outer;return result}
 function group(name,x=0,y=0,z=0,a=0){let o=new T.Group();o.position.set(x,y,z);o.rotation.y=a;o.name=name;model.add(o);g=o;return o}
-function mesh(geo,m,x,y,z){let a=new T.Mesh(geo,m);a.position.set(x,y,z);g.add(a);return a}
+function mesh(geo,m,x,y,z){let a=new T.Mesh(geo,m);a.position.set(x,y,z);g.add(a);parts.set(a,m===led?'led-strip':part);return a}
 let idx=0
 function box(x,y,z,w,h,d,m=stone,r=0){
  let geo=r?new RoundedBoxGeometry(w,h,d,3,r):new T.BoxGeometry(w,h,d)
@@ -149,10 +153,12 @@ function pipe(points,r,m=black){return mesh(new T.TubeGeometry(new T.CatmullRomC
 function pin(x,y,z,r=.035,lever=.071){rod(x,y,z+.004,r+.013,.008,black,'z');rod(x,y,z+.033,r,.058,black,'z');if(lever)rod(x,y-lever*.53,z+.054,.005,lever)}
 function wall(w,h,x,y,z){box(x,y,z-.013,w,h,.02,grout)
  for(let u=0;u<w-.002;u+=1.2)for(let v=0;v<h-.002;v+=.6){let a=Math.min(1.2,w-u),b=Math.min(.6,h-v);box(x-w/2+u+a/2,y-h/2+v+b/2,z-.004,a-.0016,b-.0016,.008)}}
+part='ceiling'
 const roof=group('Потолок')
 const gun=mat(0x776f68,.36,.67,{envMapIntensity:1.65});gun.name='DeRicci • Dark Gun Metal'
 box(0,2.635,.024,1.88,.07,2.9,white)
-for(let x of [-.55,.55])for(let z of [x<0?-.875:-.32,.84]){rod(x,2.595,z,.057,.01,white);rod(x,2.588,z,.043,.005,led)}
+for(let x of [-.55,.55])for(let z of [x<0?-.875:-.32,.84])as('ceiling-light',()=>{rod(x,2.595,z,.057,.01,white);parts.set(rod(x,2.588,z,.043,.005,led),'ceiling-light')})
+part='floor-tile'
 group('Пол • Erding Pearl')
 box(0,-.036,.425,1.826,.04,2.05,grout);box(-.413,-.036,-1.001,1,.04,.802,grout)
 for(let i=0;i<2;i++)for(let j=0;j<5;j++){
@@ -160,11 +166,12 @@ for(let i=0;i<2;i++)for(let j=0;j<5;j++){
  if(end>start)box((i-.5)*.913,-.011,(start+end)/2,.9115,.022,end-start-.0015)
 }
 box(.0435,-.011,-.9785,.0855,.022,.7555)
+part='wall-tile'
 box(.501,1.3,-.869,.824,2.6,.038,stone)
 box(.906,1.24,-.676,.014,.303,.159,stone)
 group('Боковая стена душа и колонна ≈290 мм')
 box(.1355,1.3,-1.279,.093,2.6,.782)
-box(.096,1.994,-.738,.014,1.208,.220,noce)
+as('wc-cabinet',()=>box(.096,1.994,-.738,.014,1.208,.220,noce))
 box(.088,1.3,-1.001,.002,2.6,.802,stone).name='Торец инсталляции • перепад 802 мм'
 box(.103,1.24,-.672,.030,.300,.144,stone,.0009).name='Перегородка между нишами • 30 мм'
 box(-.768,1.3,-1.536,.290,2.6,.268)
@@ -172,6 +179,7 @@ group('Душ • 1000 мм',.097,0,-1.534)
 box(-.365,1.3,-.068,.710,2.6,.136)
 box(-.365,.545,.066,.710,1.09,.132);box(-.365,1.995,.066,.71,1.21,.132)
 box(-.365,1.384,.11,.697,.009,.012,led)
+part='shower-drain'
 // Full 1000 mm between the two returns. Grate level is flush with tile.
 box(-.510,-.008,.1545,1,.014,.045,black).name='Пристенный трап • 1000 × 45 мм'
 box(-.510,-.0035,.155, .994,.007,.031,stone,.0008).name='Вставка трапа • Erding Pearl'
@@ -185,10 +193,12 @@ const startShower=g.children.length
 
 
 
+part='overhead-shower'
 rod(-.51,2.295,.14,.045,.018,black,'z');pipe([[-.51,2.295,.14],[-.51,2.295,.475],[-.51,2.28,.526],[-.51,2.21,.54]],.011)
 rod(-.51,2.202,.54,.164,.018);rod(-.51,2.19,.54,.151,.008,mix)
 for(let j=1;j<7;j++)for(let i=0;i<j*6;i++)rod(-.51+.022*j*Math.sin(i*pi/3/j),2.185,.54+.022*j*Math.cos(i*pi/3/j),.0022,.003)
 const pitchControl=.141, centerControl=-.469
+part='shower-mixer'
 pin(centerControl-pitchControl,.946,.132,.033,0);pin(centerControl,.946,.132,.033,.047)
 function wand(x,y,z,h){
  const small=h<.2, L=small?.468:.590, r=small?.0058:.0068
@@ -208,22 +218,28 @@ function wand(x,y,z,h){
  for(let i=0;i<12;i++)for(let dx of [-.004,0,.004])rod(x+dx,y+.116+i*.005,z+.089,.0008,.0015,jet,'z')
  }
 }
+part='hand-shower'
 wand(centerControl+pitchControl,.946,.132,.246)
 for(let o of g.children.slice(startShower))o.material=gun
+part='wall-tile'
 group('Инсталляция и шкаф • фасад 826 мм',-.01,0,-.91)
 box(.511,.545,.185,.824,1.09,.25);box(.511,1.239,.113,.824,.298,.106)
+part='wc-cabinet'
 box(.511,1.994,.17,.824,1.208,.22,dark);box(.511,2.598,.17,.824,.004,.22,noce)
 for(let x of [.3035,.7165])box(x,1.995,.295,.410,1.202,.03,noce,.0015).name='PS3143BW • фасад до угла'
 box(.51,1.995,.295,.003,1.202,.029,black)
 box(.518,1.382,.27,.774,.008,.011,led)
+part='flush-plate'
 box(.522,.95,.309,.233,.112,.006,mix).name='Кнопка смыва • ось GSI'
 box(.481,.95,.312,.145,.106,.005);box(.596,.95,.312,.079,.106,.005)
+part='hygienic-shower'
 wand(.240,.728,.31,.157)
 // Factory geometry of the Pura 50, with the Ardesia colour from GSI's material selector.
 const ardesia=mat(0x3c3c3b,.42,.035),seat=mat(0x373736,.39,.04)
 ardesia.name='GSI • Ardesia Matt 881626';seat.name='Pura • Ardesia'
 const wcBytes=Uint8Array.from(atob('PURA_DATA'),c=>c.charCodeAt(0))
 const wcBuf=await new Response(new Blob([wcBytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+part='toilet'
 group('GSI Pura 881626 • 500 × 360 мм',.512,.40,-.60)
 for(let i=0;i<wcBuf.byteLength;){
  const [id,n,k]=new Uint32Array(wcBuf,i,3);i+=12
@@ -232,18 +248,22 @@ for(let i=0;i<wcBuf.byteLength;){
  geo.setIndex(new T.BufferAttribute(new Uint32Array(wcBuf,i,k),1));i+=4*k
  mesh(geo,[chrome,seat,jet,ardesia,mat(0x242424,.14,.06)][id],0,0,0).name=['Петли','Сиденье и крышка','Буфер','Чаша Pura','Глазурь'][id]
 }
+part='paper-holder'
 group('Справа от GSI • бумага и ёршик',.814,0,-.6)
 box(0,.516,.0003,.155,.837,.003,black,.0014)
 box(0,.391,.002,.151,.583,.003,stone,.0014).name='Скрытый отсек ёршика'
 box(0,.809,.002,.151,.245,.003,stone,.0014).name='Скрытый держатель бумаги'
 box(0,.918,.004,.118,.009,.006,dark,.002)
 box(0,.863,.012,.104,.11,.002,white).rotation.x=-.116
+part='wall-tile'
 group('Дверь 700 и встроенный держатель',.913,0,0,-pi/2)
 wall(.7,2.6,-.25,1.3,0);wall(.65,2.6,1.125,1.3,0);wall(.7,.32,.45,2.44,0)
 for(let x of [.10,.80])box(x,1.14,-.068,.012,2.28,.14)
 box(.45,2.276,-.068,.7,.015,.14)
 box(.45,-.01,-.068,.70,.02,.14)
+part='door'
 box(.45,1.133,-.14,.70,2.28,.04,dark);box(.45,1.137,-.122,.680,2.26,.04,doorNoce,.003).name='Дверь • PS3143BW'
+part='door-handle'
 box(.721,1.012,-.086,.035,.045,.031,black,.005);box(.669,1.012,-.054,.126,.016,.047,black,.005)
 
 
@@ -251,6 +271,7 @@ box(.721,1.012,-.086,.035,.045,.031,black,.005);box(.669,1.012,-.054,.126,.016,.
 
 
 
+part='switches'
 group('Электрика • справа от двери',.913,1.091,1.016,-pi/2)
 const trim=mat(0x64574d,.54),ceramic=mat(0xd1bda7,.49)
 box(0,0,.001,.221,.084,.003,trim,.001)
@@ -265,8 +286,10 @@ for(let x of [0,.071]){
  for(let dx of [-.0095,.0095])rod(x+dx,0,.0085,.0025,.001,jet,'z')
  for(let dy of [-.017,.017])box(x,dy,.009,.005,.003,.002,chrome)
 }
+part='wall-tile'
 group('Полотенцесушитель • 1500 мм',-.913,0,.024,pi/2)
 wall(2.852,2.6,0,1.3,0)
+part='heated-rail'
 for(let x of [-.104,.006,.116]){
  for(let y of [.590,1.858]){rod(x,y,.035,.012,.07,chrome,'z');rod(x,y,.005,.032,.01,chrome,'z')}
  rod(x,1.224,.082,.019,1.50,chrome).name='Штанга 1500 мм';rod(x,1.781,.125,.006,.065,chrome,'z');rod(x,1.781,.158,.011,.005,chrome,'z')
@@ -275,6 +298,7 @@ for(let x of [-.104,.006,.116]){
 const shelfDepth=.150, worktopDepth=.600, tileThickness=.0105, halfMirror=.613
 const worktopHeight=.916, worktopUnderside=.852, shelfBottom=.30
 const bayWidth=.913-halfMirror-tileThickness
+part='wall-tile'
 group('Умывальник • стена зеркала',0,0,1.45,pi)
 const sill=1.1175,ceiling=2.600,cove=.060,shelfT=.018,pitchShelf=(ceiling-sill)/3
 const mirrorTop=ceiling-cove,mirrorH=mirrorTop-sill,mirrorY=(mirrorTop+sill)/2
@@ -285,25 +309,29 @@ box(0,mirrorTop+.001,-.020,2*halfMirror,.002,.04,stone)
 box(0,2.597,-.020,2*halfMirror,.006,.041,white)
 box(0,2.59,-.003,2*halfMirror,.020,.006,stone)
 box(0,2.58,-.014,1.212,.005,.008,led).name='Скрытая подсветка над зеркалом'
+part='mirror'
 box(0,mirrorY,.0035,1.224,mirrorH,.007,black)
 const mirror=new Reflector(new T.PlaneGeometry(1.216,mirrorH-.008),{color:0x777673,textureWidth:1536,textureHeight:1536,clipBias:.001,multisample:0})
 mirror.material.fragmentShader=mirror.material.fragmentShader.replace("blendOverlay( base.rgb, color )","base.rgb * 0.84")
-mirror.position.set(0,mirrorY,.0076);g.add(mirror)
+mirror.position.set(0,mirrorY,.0076);g.add(mirror);parts.set(mirror,part)
 const mirrorBackup=box(0,mirrorY,.0076,1.216,mirrorH-.008,.001,mat(0xd7d8d6,.08,.94));mirrorBackup.visible=false
 const startTap=g.children.length
 const tapHeight=1.026
+part='basin-faucet'
 rod(0,tapHeight,.006,.029,.012,black,'z');rod(0,tapHeight,.094,.011,.174,black,'z');rod(0,tapHeight-.011,.170,.008,.003,jet);pin(.104,tapHeight,0,.024,.064)
 for(const o of g.children.slice(startTap))o.material=gun
 for(const sign of [-1,1]){
  const which=sign<0?'Слева':'Справа'
  group(which+' от зеркала • полки 150 мм',0,0,1.45,pi)
  const x=(.913-bayWidth/2)*sign
+ part='side-shelves'
  box(sign*(halfMirror+tileThickness/2),(ceiling+sill)/2,shelfDepth/2,tileThickness,ceiling-sill,shelfDepth,stone,.0005).name=which+' • подвесная перегородка 10,5 × 150 мм'
  for(let j=1;j<=3;j++){
  const base=sill+(j-1)*pitchShelf
  box(x,base+shelfT/2,shelfDepth/2,bayWidth,shelfT,shelfDepth,stone,.0007).name=which+' • полка '+j+' • 150 мм'
  box(x,base+pitchShelf-.002,.115,bayWidth-.012,.004,.008,led).name=j===3?'Свет в потолке':'Подсветка полки'
  const a=base+shelfT
+ as('shelf-decor',()=>{
  if(j===1){
  rod(x,a+.044,.075,.063,.088,black,'y',.058)
  if(sign===-1){for(let i=0;i<14;i++){let t=i*2.4;let o=mesh(new T.SphereGeometry(1,16,10),mat(i%2?0x536029:0x384224),x+Math.sin(t)*.027,a+.093+i*.002,.075+Math.cos(t)*.027);o.scale.set(.018,.048,.012);o.rotation.set(Math.cos(t)*.93,t,.82)}}else rod(x,a+.093,.075,.064,.012,jet)
@@ -313,9 +341,10 @@ for(const sign of [-1,1]){
  if(j===2){rod(b,a+.21,.075,.006,.025);box(b+.015,a+.223,.075,.059,.008,.014,black,.003)}
  if(j===3&&sign>0)for(let k=-3;k<=3;k++)rod(b+k*.011,a+.273,.075,.0016,.183).rotation.z=-k*.115
  rod(x+.061*sign,a+.047,.075,.045,.094,black)
- }}
+ }})}
 
 }
+part='worktop'
 group('Столешница • 600 мм',0,0,1.45,pi)
 // A single slab with a continuous front and a recess sloping to the wall.
 const slabVertices=[],slabUVs=[]
@@ -346,6 +375,7 @@ slab.setAttribute('uv',new T.Float32BufferAttribute(slabUVs,2))
 slab.computeVertexNormals()
 mesh(slab,stone,0,0,0).name='Сплошная столешница'
 box(0,.875,.005,.608,.006,.010,black)
+part='vanity-shelf'
 group('Подвесная полка',0,0,1.45,pi).scale.set(.913,1,.7752)
 const frontHeight=worktopUnderside-shelfBottom
 box(0,shelfBottom+frontHeight/2,.386,.653,frontHeight,.718,shelfNoce,.002).name='Подвесная полка • просвет 300 мм'
@@ -374,6 +404,7 @@ applianceRim.name='Матовое обрамление люка'
 applianceGlass.name='Непрозрачное тёмное стекло люка'
 for(let i=0;i<2;i++){
  const dr=i===1,sku=dr?'DWD09L90TAEU':'DWF11L90TAEU'
+ part=dr?'dryer':'washer'
  const depth=dr?.695:.615, height=worktopUnderside,face=depth-.046,low=.012,H=height-low
  group((dr?'Сушильная машина':'Стиральная машина')+' • Dreame L9 '+sku,dr?-.607:.607,0,1.45,pi)
  const map=tex(photoSet[i])
@@ -508,23 +539,119 @@ for(const option of woodCatalog){
 applyWood(originalWood,tall)
 woodToggle.disabled=false
 
+// Hold Command or Control to identify the object under the cursor.
+const objects=/*OBJECTS*/ {}, refs=/*REFS*/ {}
+const card=$('#inspect'),raycaster=new T.Raycaster(),visibleParts=[...parts.keys()]
+let pointer,inspecting=false,inspected,inspectedWood,pending=false,lastGap=0
+function setInspecting(on){
+ if(on)pending=true
+ if(on===inspecting)return
+ inspecting=on
+ if(!on)hideCard()
+}
+function hideCard(){card.hidden=true;inspected=undefined;can.style.cursor=''}
+const shown=object=>{for(;object;object=object.parent)if(!object.visible)return false;return true}
+function partAt([x,y]){
+ camera.updateMatrixWorld()
+ raycaster.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),camera)
+ const hit=raycaster.intersectObjects(visibleParts.filter(shown),false)[0]
+ return hit&&parts.get(hit.object)
+}
+function references(object){
+ if(object.wood&&selectedWood!==originalWood)return [{
+  description:selectedWood.manufacturer+' '+selectedWood.name+', образец из каталога',
+  article:selectedWood.code,url:selectedWood.page,photo:selectedWood.thumbnail
+ }]
+ return object.refs.map(id=>refs[id])
+}
+function element(tag,text,parent=card){
+ const node=document.createElement(tag)
+ node.textContent=text;parent.append(node)
+ return node
+}
+function fillCard(id,anchor){
+ const object=objects[id],found=references(object)
+ card.replaceChildren()
+ card.dataset.part=id
+ element('h2',object.name)
+ if(!found.length)element('p','Образцов и ссылок нет')
+ for(const ref of found){
+  const block=element('section','')
+  if(ref.photo){
+   const image=element('img','',block)
+   image.onload=()=>{if(image.isConnected){placeCard(anchor);lastGap=pointer?gapToCard(pointer):0}}
+   image.src=ref.photo;image.alt='Фото образца: '+ref.description
+  }
+  element('p',ref.description,block)
+  if(ref.article)element('small','Артикул '+ref.article,block)
+  if(!ref.photo)element('small','Фото образца нет',block)
+  if(ref.url){
+   const link=element('a','Открыть каталог ↗',block)
+   link.href=ref.url;link.target='_blank';link.rel='noopener'
+   // Control+click on macOS opens a menu instead of the link.
+   link.oncontextmenu=e=>{if(e.ctrlKey&&e.button===0){e.preventDefault();open(link.href,'_blank','noopener')}}
+  }else element('small','Ссылки на каталог нет',block)
+ }
+}
+function placeCard([x,y]){
+ const {width,height}=card.getBoundingClientRect(),space=16,edge=8
+ const right=x+space+width+edge<=innerWidth
+ card.style.left=Math.max(edge,right?x+space:x-space-width)+'px'
+ card.style.top=T.MathUtils.clamp(y-height/3,edge,Math.max(edge,innerHeight-height-edge))+'px'
+}
+function gapToCard([x,y]){
+ const {left,right,top,bottom}=card.getBoundingClientRect()
+ return Math.hypot(Math.max(left-x,0,x-right),Math.max(top-y,0,y-bottom))
+}
+function inspect(){
+ if(!inspecting||!pending||!pointer)return
+ pending=false
+ if(drag)return hideCard()
+ if(!card.hidden&&inspectedWood===selectedWood){
+  // Let the cursor reach the link without switching to objects on the way.
+  const gap=gapToCard(pointer),approaching=gap<lastGap&&gap<60
+  lastGap=gap
+  if(approaching)return
+ }
+ const id=partAt(pointer)
+ if(!id)return hideCard()
+ can.style.cursor='help'
+ if(id===inspected&&inspectedWood===selectedWood)return
+ fillCard(id,pointer)
+ inspected=id;inspectedWood=selectedWood
+ card.hidden=false
+ placeCard(pointer);lastGap=gapToCard(pointer)
+}
+can.addEventListener('pointerleave',e=>{if(!card.contains(e.relatedTarget)){pointer=undefined;hideCard()}})
+card.addEventListener('pointerleave',e=>{if(e.relatedTarget!==can){pointer=undefined;hideCard()}})
+// Control+click on macOS would open the browser menu over the popup.
+can.addEventListener('contextmenu',e=>{if(e.ctrlKey)e.preventDefault()})
+
 let drag
-can.onpointerdown=e=>{can.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
+can.onpointerdown=e=>{if(e.metaKey||e.ctrlKey)return;can.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
 can.onpointerup=can.onpointercancel=()=>drag=null
-can.onpointermove=e=>{if(!drag)return
+can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.ctrlKey);if(!drag)return
  let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY]
  if(topView){camera.position.x+=dx*.003;camera.position.z+=dy*.003}
  else{yaw-=dx*.004;pitch=T.MathUtils.clamp(pitch-dy*.004,-1.52,1.52);camera.rotation.set(pitch,yaw,0,'YXZ')}
  dirty=true}
-can.onwheel=e=>{camera.fov=T.MathUtils.clamp(camera.fov+e.deltaY*(topView?.005:.035),topView?4:25,110);camera.updateProjectionMatrix();dirty=true}
+can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();camera.fov=T.MathUtils.clamp(camera.fov+e.deltaY*(topView?.005:.035),topView?4:25,110);camera.updateProjectionMatrix();dirty=true}
 addEventListener('resize',resize)
 const code=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'})[e.code]||e.code.slice(3).toLowerCase()
 onkeydown=e=>{
+ if(e.key==='Meta'||e.key==='Control'){keys.clear();setInspecting(true)}
+ // Browser shortcuts never move the camera. macOS sends no keyup for them.
+ if(e.metaKey||e.ctrlKey)return
  if(picker.matches(':popover-open'))return
  if(e.code==='Escape')view(viewname)
  keys.add(code(e))
 }
-onkeyup=e=>keys.delete(code(e));onblur=()=>keys.clear()
+onkeyup=e=>{
+ keys.delete(code(e))
+ if(!e.metaKey&&!e.ctrlKey)setInspecting(false)
+}
+onblur=()=>{keys.clear();setInspecting(false)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setInspecting(false)})
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)};b.onlostpointercapture=()=>keys.delete(b.dataset.k)})
 $('#light').onclick=()=>{
  const night=mode.value===1
@@ -561,9 +688,13 @@ function render(ms){
  let u=(keys.has('d')-keys.has('a'))*dt,v=(keys.has('s')-keys.has('w'))*dt,p=camera.position
  p.x=T.MathUtils.clamp(p.x+Math.cos(yaw)*u+Math.sin(yaw)*v,-.79,p.z<-.54?-.015:.79)
  p.z=T.MathUtils.clamp(p.z+Math.cos(yaw)*v-Math.sin(yaw)*u,p.x>-.015?-.54:-1.26,.706);dirty=true}
- if(dirty){R.render(scene,camera);dirty=false}
+ if(dirty){R.render(scene,camera);dirty=false;pending=true}
+ inspect()
  requestAnimationFrame(render)}
 view('Умывальник');render(0);$('#load').hidden=true
+// Hooks for the popup checks.
+window.partNames=()=>[...parts.values()]
+window.partAt=(x,y)=>document.elementFromPoint(x,y)===can?partAt([x,y]):undefined
 window.capture=(name,w,h)=>{view(name);R.setPixelRatio(1);R.setSize(w,h,false);camera.aspect=w/h;camera.fov=fov;camera.updateProjectionMatrix();R.render(scene,camera);return can.toDataURL()}
 
 // Capture a close-up of each wood surface for render and regression checks.

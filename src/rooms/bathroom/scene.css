@@ -26,3 +26,13 @@
 #wood-status{margin:8px 4px 2px;color:#e4cdb2;font-size:12px}
 #wood-status:empty{display:none}
 @media(max-width:700px){header>div:first-child{flex:none}header small{font-size:8px;letter-spacing:1px}#wood-picker{top:68px}#wood-toggle{gap:4px}#wood-thumbnail{width:18px;height:18px}}
+
+#inspect{position:fixed;z-index:2;width:min(260px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:12px;background:#28241ff7;color:#f7f1eb;border:1px solid #766a5e;border-radius:14px;box-shadow:0 12px 45px #180f0a88}
+#inspect[hidden]{display:none}
+#inspect h2{font-size:15px;margin:0}
+#inspect p{font-size:13px;line-height:1.35;margin:8px 0 0}
+#inspect img{display:block;width:100%;max-height:min(240px,34dvh);object-fit:contain;background:#fff;border-radius:8px;margin-top:10px}
+#inspect small{font:12px system-ui;letter-spacing:0;color:#d1c4b4;margin:4px 0 0}
+#inspect a{display:inline-block;color:#d0e5ff;font-size:13px;padding:8px 0 2px}
+@media(hover:none){#inspect-hint{display:none}}
+#inspect:has(section+section) img{max-height:min(170px,22dvh)}

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 const browser=await chromium.launch({channel:'chrome'})
 try {
  const page=await browser.newPage()
- const source=fs.readFileSync('references/woodeco-ps3143bw-sample-20261223.png')
+ const source=fs.readFileSync('references/materials/woodeco-ps3143bw-store-sample.png')
  const png=await page.evaluate(async data=>{
    const board=new Image()
    board.src='data:image/png;base64,'+data

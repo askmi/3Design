@@ -13,8 +13,9 @@
  <div id="wood-options"></div>
  <p id="wood-status" role="status"></p>
 </section>
+<aside id="inspect" aria-live="polite" hidden></aside>
 <div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div>
-<footer><nav id="views"></nav><div id="help">Потяните для поворота · WASD или стрелки для движения · Колесо для приближения</div></footer>
+<footer><nav id="views"></nav><div id="help">Потяните для поворота · WASD или стрелки для движения · Колесо для приближения<span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
 <script>
 window.onerror=(m)=>{document.querySelector('#load').textContent=m}
 const libs=/*LIB*/,imports={}

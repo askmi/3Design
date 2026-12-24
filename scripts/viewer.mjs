@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {loadMaterials,loadObjects,samplePath} from './materials.mjs'
 fs.mkdirSync('dist/bathroom',{recursive:true})
 const read=f=>fs.readFileSync(f,'utf8'), b64=f=>fs.readFileSync(f).toString('base64')
 const prefix='node_modules/three/', src={}
@@ -16,6 +17,13 @@ const woodOptions=JSON.parse(read('src/rooms/bathroom/wood-options.json')).map(o
  }
 })
 html=html.replace('/*WOOD_OPTIONS*/ []',()=>JSON.stringify(woodOptions))
+const materials=new Map(loadMaterials().map(item=>[item.id,item]))
+const refs={}
+for(const id of new Set(Object.values(loadObjects()).flatMap(object=>object.refs))){
+ const item=materials.get(id),sample=samplePath(item)
+ refs[id]={description:item.description,article:item.article,url:item.catalogUrl,photo:sample&&'data:image/jpeg;base64,'+b64(sample)}
+}
+html=html.replace('/*OBJECTS*/ {}',()=>JSON.stringify(loadObjects())).replace('/*REFS*/ {}',()=>JSON.stringify(refs))
 fs.writeFileSync('dist/bathroom/index.html',html)
 
 fs.copyFileSync('node_modules/three/LICENSE','dist/bathroom/three-license.txt')

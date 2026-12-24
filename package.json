@@ -7,10 +7,12 @@
     "dev": "npm run build && node scripts/serve.mjs",
     "preview": "node scripts/serve.mjs",
     "render": "node scripts/render.mjs",
+    "pin": "node scripts/pinterest.mjs",
     "texture": "node scripts/wood.mjs",
+    "materials": "node scripts/materials.mjs",
     "agents": "node scripts/agents.mjs",
     "agents:check": "node scripts/agents.mjs --check",
-    "test": "npm run agents:check && node scripts/smoke.mjs"
+    "test": "npm run agents:check && node scripts/materials.mjs --check && node scripts/smoke.mjs"
   },
   "engines": {
     "node": ">=22"

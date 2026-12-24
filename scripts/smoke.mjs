@@ -3,13 +3,9 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
 import {rooms} from '../src/rooms.js'
-import {createHash} from 'node:crypto'
+import {checkMaterials,loadMaterials,loadObjects} from './materials.mjs'
 import './build.mjs'
-if(fs.existsSync('originals/index.json')){
- for(const a of JSON.parse(fs.readFileSync('originals/index.json'))){
-  assert.equal(createHash('sha256').update(fs.readFileSync(a.path)).digest('hex'),a.hash)
- }
-}
+checkMaterials()
 const files=fs.readdirSync('dist',{recursive:true}).filter(f=>fs.statSync('dist/'+f).isFile())
 const allow=['index.html','gallery.css','gallery.js','rooms.js','bathroom/index.html','bathroom/three-license.txt',...rooms.flatMap(([id,,,items])=>items.map(([key])=>'assets/renders/'+id+'/'+key+'.png'))]
 assert.deepEqual(files.sort(),allow.sort())
@@ -125,6 +121,74 @@ try{
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  await p.getByRole('button',{name:'Душ',exact:true}).click()
  await p.screenshot({path:'.preview/mdf-casella.png'})
+ const objects=loadObjects(),catalog=new Map(loadMaterials().map(item=>[item.id,item]))
+ assert.deepEqual([...new Set(await p.evaluate(()=>window.partNames()))].sort(),Object.keys(objects).sort())
+ const card=p.locator('#inspect')
+ const pointOf=async(view,part)=>{
+  await p.locator('#views').getByRole('button',{name:view,exact:true}).click()
+  const point=await p.evaluate(part=>{
+   for(let y=90;y<innerHeight-160;y+=10)for(let x=30;x<innerWidth-30;x+=10)
+    if([[0,0],[4,0],[-4,0],[0,4],[0,-4]].every(([a,b])=>window.partAt(x+a,y+b)===part))return [x,y]
+  },part)
+  assert.ok(point,`${view}: не виден предмет ${part}`)
+  return point
+ }
+ const showPart=async(part,text)=>{
+  await p.waitForFunction(part=>!document.querySelector('#inspect').hidden&&document.querySelector('#inspect').dataset.part===part,part)
+  const content=await card.innerText()
+  assert.ok(content.includes(objects[part].name)&&content.includes(text),content)
+  await card.locator('img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())))
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+  const box=await card.boundingBox()
+  assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=1280&&box.y+box.height<=860)
+ }
+ const hidden=()=>card.waitFor({state:'hidden'})
+ // Object with a reference; the popup opens without moving the mouse and closes on release.
+ await p.mouse.move(...await pointOf('Раковина','basin-faucet'))
+ assert.ok(await card.isHidden())
+ await p.keyboard.down('Meta')
+ await showPart('basin-faucet','DE-0322I-MG')
+ await card.locator('img').evaluate(image=>image.decode())
+ assert.equal(await card.locator('a').getAttribute('href'),catalog.get('dericci-de-0322i-mg-basin-faucet').catalogUrl)
+ await p.screenshot({path:'.preview/inspect-reference.png'})
+ // The cursor reaches the link without losing the popup.
+ const link=await card.locator('a').boundingBox()
+ await p.mouse.move(link.x+link.width/2,link.y+link.height/2,{steps:12})
+ await showPart('basin-faucet','DE-0322I-MG')
+ assert.ok(await card.locator('a').evaluate(link=>link.matches(':hover')))
+ await p.keyboard.up('Meta');await hidden()
+ // Reference known by name only, then no reference at all.
+ await p.mouse.move(...await pointOf('Унитаз','hygienic-shower'))
+ await p.keyboard.down('Control')
+ await showPart('hygienic-shower','Ссылки на каталог нет')
+ await p.keyboard.up('Control');await hidden()
+ const handle=await pointOf('Электрика','door-handle')
+ await p.mouse.move(...handle)
+ await p.keyboard.down('Control')
+ await showPart('door-handle','Образцов и ссылок нет')
+ assert.equal(await card.locator('img,a').count(),0)
+ await p.screenshot({path:'.preview/inspect-no-reference.png'})
+ // Control+click neither opens the browser menu nor turns the camera.
+ assert.ok(await p.locator('canvas').evaluate(can=>!can.dispatchEvent(new MouseEvent('contextmenu',{ctrlKey:true,cancelable:true}))))
+ await p.mouse.down();await p.mouse.move(handle[0]+80,handle[1]);await p.mouse.up()
+ assert.equal(await p.evaluate(point=>window.partAt(...point),handle),'door-handle')
+ await p.evaluate(()=>window.dispatchEvent(new Event('blur')));await hidden()
+ await p.keyboard.up('Control')
+ // The popup follows the selected decor; EGGER H1386 is active here.
+ await p.mouse.move(...await pointOf('Дверь','door'))
+ await p.keyboard.down('Meta')
+ await showPart('door','H1386 ST40')
+ assert.equal(await card.locator('a').getAttribute('href'),catalog.get('egger-h1386-40').catalogUrl)
+ await p.screenshot({path:'.preview/inspect-decor.png'})
+ await p.mouse.move(...await pointOf('Раковина','worktop'))
+ await showPart('worktop','Pamesa')
+ assert.equal(await card.locator('img').count(),1)
+ assert.ok(await card.evaluate(card=>card.scrollHeight<=card.clientHeight))
+ // The mirror hides a reflection, not other objects.
+ await p.mouse.move(...await pointOf('Умывальник','mirror'))
+ await showPart('mirror','Образцов и ссылок нет')
+ await p.keyboard.up('Meta');await hidden()
+ await p.getByRole('button',{name:'Душ',exact:true}).click()
  const download=p.waitForEvent('download',{timeout:100000})
  await p.locator('#save').click()
  const exported=fs.readFileSync(await(await download).path())
@@ -137,6 +201,11 @@ try{
  await options.first().click()
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  assert.deepEqual(await snapshot(),original)
+ await p.mouse.move(...await pointOf('Дверь','door'))
+ await p.keyboard.down('Meta')
+ await showPart('door','PS3143BW')
+ await p.screenshot({path:'.preview/inspect-woodeco.png'})
+ await p.keyboard.up('Meta');await hidden()
  assert.deepEqual(errors,[])
- console.log('OK · 25 ракурсов · 11 декоров × 3 поверхности · мобильное управление · локальная сборка')
+ console.log('OK · 25 ракурсов · 11 декоров × 3 поверхности · подсказки · мобильное управление · локальная сборка')
 }finally{await b.close()}

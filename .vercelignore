@@ -3,7 +3,6 @@
 /.vercel/
 /.legacy/
 /.preview/
-/originals/
 /references/
 /node_modules/
 /dist/
