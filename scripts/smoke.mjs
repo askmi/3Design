@@ -1,17 +1,23 @@
 import {chromium} from 'playwright-core'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import {pathToFileURL} from 'node:url'
 import {rooms} from '../src/rooms.js'
 import {checkMaterials,loadMaterials,loadObjects} from './materials.mjs'
+import {serve} from './serve.mjs'
+import {site} from './assets.mjs'
 import './build.mjs'
 checkMaterials()
-const files=fs.readdirSync('dist',{recursive:true}).filter(f=>fs.statSync('dist/'+f).isFile())
-const allow=['index.html','gallery.css','gallery.js','rooms.js','bathroom/index.html','bathroom/three-license.txt',...rooms.flatMap(([id,,,items])=>items.map(([key])=>'assets/renders/'+id+'/'+key+'.png'))]
-assert.deepEqual(files.sort(),allow.sort())
+const files=fs.readdirSync(site,{recursive:true}).filter(f=>fs.statSync(site+'/'+f).isFile())
+assert.deepEqual(files.filter(f=>!f.startsWith('_static/')).sort(),['bathroom/index.html','bathroom/three-license.txt','index.html'])
+// Files with a permanent cache carry the hash of their content in the name, and nothing useless is published.
+const pages=files.filter(f=>/\.(html|js)$/.test(f)).map(f=>fs.readFileSync(site+'/'+f,'utf8')).join('')
+for(const file of files.filter(f=>f.startsWith('_static/'))){
+ assert.match(file,/\.[0-9A-Za-z]{8,10}\.(js|webp|avif|jpg|bin)$/)
+ assert.ok(pages.includes(file.split('/').pop()),'Лишний файл на сайте: '+file)
+}
 const glb=fs.readFileSync('assets/models/bathroom/room.glb')
 assert.equal(glb.length,glb.readUInt32LE(8))
-const json=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)))
+const gltf=data=>JSON.parse(data.subarray(20,20+data.readUInt32LE(12))),json=gltf(glb)
 const body=json.materials.find(m=>m.name==='Тёмный матовый корпус')
 const glass=json.materials.find(m=>m.name==='Непрозрачное тёмное стекло люка')
 assert.equal(body.pbrMetallicRoughness.metallicFactor,0)
@@ -32,35 +38,127 @@ assert.equal(appliances.length,2)
 for(const node of appliances)assert.ok(Math.abs(heightOf(node,'max')-heightOf(worktop,'min'))<.00001)
 const vanity=json.nodes.find(node=>node.name==='PS3143BW • фасад под умывальником')
 assert.ok(Math.abs(heightOf(vanity,'min')-.3)<.00001)
+const placeOf=node=>node.translation??node.matrix?.slice(12,15)??[0,0,0]
+// Floor tiles 1200 × 600, whole across the shower: the only lengthwise joint is to the right of it.
+const tiles=json.nodes.filter(node=>node.name==='Плитка пола').map(node=>{
+ const {min,max}=json.accessors[json.meshes[node.mesh].primitives[0].attributes.POSITION],[x,,z]=placeOf(node)
+ return {x0:x+min[0],x1:x+max[0],z0:z+min[2],z1:z+max[2]}
+})
+assert.ok(tiles.length>=8&&tiles.every(t=>t.x1-t.x0<1.2001&&t.z1-t.z0<.6001),'Плитка пола больше 1200 × 600')
+const inShower=tiles.filter(t=>t.z0<-.7&&t.x0<-.5)
+assert.ok(inShower.length>=2&&inShower.every(t=>t.x0<-.91&&t.x1>-.003),'В душе есть продольный шов')
 const woods=json.materials.filter(m=>m.name?.includes('PS3143BW'))
 assert.equal(woods.length,3)
 for(const m of woods){assert.ok(m.pbrMetallicRoughness.baseColorFactor[0]<.7);assert.ok(m.pbrMetallicRoughness.baseColorTexture)}
-fs.mkdirSync('.preview',{recursive:true})
-const b=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
-try{
- const p=await b.newPage({viewport:{width:1200,height:820}})
- const errors=[]
+const objects=loadObjects(),catalog=new Map(loadMaterials().map(item=>[item.id,item]))
+// The graphics card draws the pages, SOFTWARE_GL=1 is for a computer without one and is several times slower.
+const {server,url}=await serve(0,site),b=await chromium.launch({channel:'chrome',args:process.env.SOFTWARE_GL?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]})
+const errors=[]
+async function newPage(width,height){
+ const p=await b.newPage({viewport:{width,height}})
  p.on('pageerror',e=>errors.push(e.message))
  p.on('requestfailed',r=>{if(r.failure().errorText!=='net::ERR_ABORTED')errors.push(r.url().slice(0,80))})
- await p.goto(pathToFileURL('dist/index.html').href)
+ p.on('console',m=>{if(m.type()==='error'&&!m.location().url.endsWith('/favicon.ico'))errors.push(m.text().slice(0,300))})
+ // Reads the pixels of a picture, drawn at w × h or at its own size.
+ await p.addInitScript(()=>{window.pixels=async(url,w,h)=>{
+  const image=new Image();image.src=url;await image.decode()
+  const c=document.createElement('canvas'),width=c.width=w??image.width,height=c.height=h??image.height,g=c.getContext('2d',{willReadFrequently:true})
+  g.drawImage(image,0,0,width,height)
+  return Object.assign((x,y,w=1,h=1)=>g.getImageData(x,y,w,h).data,{width,height})
+ }})
+ return p
+}
+async function room(){
+ const p=await newPage(1280,860)
+ await p.goto(url+'bathroom/');await p.waitForFunction(()=>!!window.capture,null,{timeout:100000})
+ return p
+}
+// Everything a check needs on the page of the room.
+function tools(p){
+ const setOption=async(name,value)=>{
+  await p.locator(`#${name}-toggle`).click()
+  const option=p.locator(`[data-${name}=${value}]`)
+  const box=await option.boundingBox(),toggle=await p.locator(`#${name}-toggle`).boundingBox()
+  assert.ok(box.y>=toggle.y+toggle.height&&box.x>=0&&box.x+box.width<=p.viewportSize().width,'Список не под кнопкой: '+name)
+  await option.click()
+  await p.locator(`#${name}-picker`).waitFor({state:'hidden'})
+  assert.equal(await option.getAttribute('aria-pressed'),'true')
+  assert.equal(await p.locator(`#${name}-picker [aria-pressed=true]`).count(),1)
+ }
+ const toggle=p.getByRole('button',{name:'Выбрать МДФ'})
+ const options=p.locator('#wood-options button')
+ const openPicker=async()=>{await toggle.click();await p.locator('#wood-picker').waitFor()}
+ const snapshot=()=>p.evaluate(()=>[0,1,2].map(window.captureWood))
+ const card=p.locator('#inspect')
+ const openView=name=>p.locator('#views').getByRole('button',{name,exact:true}).click()
+ const twoFrames=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+ const pointOf=async(view,part)=>{
+  await openView(view)
+  const point=await p.evaluate(part=>{
+   window.settle()
+   const clear=(x,y)=>[[0,0],[4,0],[-4,0],[0,4],[0,-4]].every(([a,b])=>window.partAt(x+a,y+b)===part),near=[]
+   for(let y=90;y<innerHeight-160;y+=10)for(let x=30;x<innerWidth-30;x+=10){if(clear(x,y))return [x,y];if(window.partAt(x,y)===part)near.push([x,y])}
+   // Thin things like the door handle fall between the points of the grid.
+   for(const [x,y] of near)for(let b=-6;b<=6;b++)if(clear(x,y+b))return [x,y+b]
+  },part)
+  assert.ok(point,`${view}: не виден предмет ${part}`)
+  return point
+ }
+ const showPart=async(part,text)=>{
+  await p.waitForFunction(part=>!document.querySelector('#inspect').hidden&&document.querySelector('#inspect').dataset.part===part,part)
+  const content=await card.innerText()
+  assert.ok(content.includes(objects[part].name)&&content.includes(text),content)
+  await card.locator('img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())))
+  await twoFrames()
+  const box=await card.boundingBox()
+  assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=1280&&box.y+box.height<=860)
+ }
+ const hidden=()=>card.waitFor({state:'hidden'})
+ const planParts=()=>p.evaluate(()=>{
+  const found=new Set()
+  for(let x=10;x<innerWidth;x+=12)for(let y=10;y<innerHeight;y+=12)found.add(window.partAt(x,y))
+  return [...found]
+ })
+ const state=()=>p.evaluate(()=>window.sceneState())
+ const click=async(view,part)=>{
+  await p.mouse.click(...await pointOf(view,part))
+  await p.evaluate(()=>window.settle())
+  return state()
+ }
+ return {setOption,toggle,options,openPicker,snapshot,card,openView,twoFrames,pointOf,showPart,hidden,planParts,state,click}
+}
+// The parts do not depend on each other and run at the same time.
+async function galleryAndDecors(){
+ const p=await newPage(1200,820)
+ const {setOption,toggle,options,openPicker,snapshot,openView}=tools(p)
+ await p.goto(url)
  await p.screenshot({path:'.preview/gallery.png'})
  for(const [slug,,,items]of rooms)for(const [key,title]of items){
   await p.evaluate(hash=>{location.hash=hash},slug+'/'+key)
   await p.waitForFunction(label=>document.querySelector('#caption').textContent===label,title)
   await p.locator('#hero').evaluate(el=>el.decode())
-  assert.ok((await p.locator('#hero').getAttribute('src')).includes(slug+'/'+key+'.png'))
+  assert.ok((await p.locator('#hero').evaluate(el=>el.currentSrc)).includes('/'+slug+'-'+key+'.'))
  }
  await p.setViewportSize({width:390,height:844})
  await p.locator('nav a').first().click();await p.locator('#next').click()
- await p.waitForFunction(()=>location.hash==='#bathroom/door'&&document.querySelector('#hero').getAttribute('src')==='assets/renders/bathroom/door.png')
+ await p.waitForFunction(()=>location.hash==='#bathroom/door'&&document.querySelector('#hero').currentSrc.includes('/bathroom-door.'))
  await p.locator('#hero').evaluate(el=>el.decode())
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await p.screenshot({path:'.preview/mobile.png'})
+ // The page of the room shows its first picture before the scene is ready and stays light.
+ const answers=[],weigh=r=>answers.push(r)
+ p.on('response',weigh)
  await p.locator('.tour').click()
+ assert.ok(await p.locator('#poster img').count()<=1)
  await p.waitForFunction(()=>!!window.capture,null,{timeout:100000})
+ p.off('response',weigh);await p.waitForLoadState('load')
+ const loaded=(await Promise.all(answers.map(async r=>{await r.finished();return (await r.request().sizes()).responseBodySize}))).reduce((sum,v)=>sum+v,0)
+ console.log('Первая загрузка ванной',(loaded/1e6).toFixed(2),'МБ')
+ assert.ok(loaded>5e5&&loaded<3e6,'Первая загрузка стала тяжелее: '+loaded)
+ assert.equal(await p.locator('#poster').count(),0)
  const checkToolbar=async()=>{
   assert.equal(await p.locator('#wood-toggle span').first().textContent(),'MDF')
-  assert.deepEqual(await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>(b.getAttribute('aria-label')||b.textContent).trim())),['Выбрать МДФ','WC-бокс▾','Свет▾','Рентген▾','↓ GLB'])
+  assert.deepEqual(await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>(b.getAttribute('aria-label')||b.textContent).trim())),['Выбрать МДФ','WC-бокс▾','Свет▾','Инженерка▾','↓ GLB'])
   const bounds=await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>{
    const {y,height,left,right}=b.getBoundingClientRect()
    return {y,height,left,right,inside:left>=0&&right<=innerWidth}
@@ -73,16 +171,6 @@ try{
   if(await p.evaluate(()=>innerWidth>=720))assert.ok(bounds.every(b=>b.y===bounds[0].y))
  }
  await checkToolbar()
- const setOption=async(name,value)=>{
-  await p.locator(`#${name}-toggle`).click()
-  const option=p.locator(`[data-${name}=${value}]`)
-  const box=await option.boundingBox(),toggle=await p.locator(`#${name}-toggle`).boundingBox()
-  assert.ok(box.y>=toggle.y+toggle.height&&box.x>=0&&box.x+box.width<=p.viewportSize().width,'Список не под кнопкой: '+name)
-  await option.click()
-  await p.locator(`#${name}-picker`).waitFor({state:'hidden'})
-  assert.equal(await option.getAttribute('aria-pressed'),'true')
-  assert.equal(await p.locator(`#${name}-picker [aria-pressed=true]`).count(),1)
- }
  // Evening: every ceiling lamp is off, only the strips glow, and their colour is the same as by day.
  const lights=()=>p.evaluate(()=>window.lightState()),byDay=await lights()
  assert.ok(byDay.lamps.every(v=>v>0)&&byDay.lens===byDay.strip)
@@ -94,44 +182,35 @@ try{
  await setOption('light','day')
  assert.deepEqual(await lights(),byDay,'День не вернулся после вечера')
  await checkToolbar()
- await p.getByRole('button',{name:'Дверь',exact:true}).click()
+ await openView('Дверь')
  assert.ok(await p.locator('#cross button').evaluateAll(buttons=>buttons.every(b=>{
   const r=b.getBoundingClientRect()
   return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b
  })))
  await p.screenshot({path:'.preview/mobile3d.png'})
- const toggle=p.getByRole('button',{name:'Выбрать МДФ'})
- const options=p.locator('#wood-options button')
- const openPicker=async()=>{await toggle.click();await p.locator('#wood-picker').waitFor()}
  await openPicker()
  assert.equal(await options.count(),11)
  assert.equal(await options.first().getAttribute('aria-pressed'),'true')
  assert.match(await options.first().textContent(),/Твой образец · WOODECO · PS3143BW/)
  await p.locator('#wood-options img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())))
  await p.screenshot({path:'.preview/mdf-mobile.png'})
- const snapshot=async()=>p.evaluate(()=>[0,1,2].map(window.captureWood))
  await p.keyboard.press('Escape')
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  const original=await snapshot()
  // The decor dims with the room in the evening and is exactly the catalogue colour again by day.
- const brightness=images=>p.evaluate(list=>Promise.all(list.map(async src=>{
-  const img=new Image();img.src=src;await img.decode()
-  const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.drawImage(img,0,0,16,16)
-  return g.getImageData(0,0,16,16).data.reduce((sum,v,i)=>i%4===3?sum:sum+v,0)/768
- })),images)
+ const brightness=images=>p.evaluate(list=>Promise.all(list.map(async src=>(await window.pixels(src,16,16))(0,0,16,16).reduce((sum,v,i)=>i%4===3?sum:sum+v,0)/768)),images)
  await setOption('light','evening')
  const [dayWood,eveningWood]=[await brightness(original),await brightness(await snapshot())]
  assert.ok(eveningWood.every((v,i)=>v>dayWood[i]*.3&&v<dayWood[i]*.9),`МДФ вечером: ${eveningWood} против ${dayWood}`)
  await setOption('light','day')
  assert.deepEqual(await snapshot(),original)
  const seen=[...original.map(data=>new Set([data]))]
- await p.context().setOffline(true)
  for(let i=1;i<11;i++){
   await openPicker()
   const option=options.nth(i)
   await option.click()
   await p.locator('#wood-picker').waitFor({state:'hidden'})
-  assert.equal(await option.getAttribute('aria-pressed'),'true')
+  await p.waitForFunction(i=>document.querySelectorAll('#wood-options button')[i].getAttribute('aria-pressed')==='true',i)
   const current=await snapshot()
   current.forEach((data,j)=>{
    assert.ok(!seen[j].has(data),`Декор ${i} не изменил поверхность ${j}`)
@@ -141,41 +220,13 @@ try{
  await p.setViewportSize({width:1280,height:860})
  await checkToolbar()
  await p.screenshot({path:'.preview/toolbar-desktop.png'})
- await openPicker()
- await options.nth(1).click()
- await p.locator('#wood-picker').waitFor({state:'hidden'})
- await p.getByRole('button',{name:'Душ',exact:true}).click()
- await p.screenshot({path:'.preview/mdf-casella.png'})
- const objects=loadObjects(),catalog=new Map(loadMaterials().map(item=>[item.id,item]))
+}
+async function clicks(){
+ const p=await room()
+ const {setOption,card,openView,pointOf,showPart,hidden,planParts,state,click}=tools(p)
  assert.deepEqual([...new Set(await p.evaluate(()=>window.partNames()))].sort(),Object.keys(objects).sort())
- const card=p.locator('#inspect')
- const pointOf=async(view,part)=>{
-  await p.locator('#views').getByRole('button',{name:view,exact:true}).click()
-  const point=await p.evaluate(part=>{
-   window.settle()
-   for(let y=90;y<innerHeight-160;y+=10)for(let x=30;x<innerWidth-30;x+=10)
-    if([[0,0],[4,0],[-4,0],[0,4],[0,-4]].every(([a,b])=>window.partAt(x+a,y+b)===part))return [x,y]
-  },part)
-  assert.ok(point,`${view}: не виден предмет ${part}`)
-  return point
- }
- const showPart=async(part,text)=>{
-  await p.waitForFunction(part=>!document.querySelector('#inspect').hidden&&document.querySelector('#inspect').dataset.part===part,part)
-  const content=await card.innerText()
-  assert.ok(content.includes(objects[part].name)&&content.includes(text),content)
-  await card.locator('img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())))
-  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
-  const box=await card.boundingBox()
-  assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=1280&&box.y+box.height<=860)
- }
- const hidden=()=>card.waitFor({state:'hidden'})
  // The cutaway plan shows both ends of the room as it turns, and the room is whole again afterwards.
- const planParts=()=>p.evaluate(()=>{
-  const found=new Set()
-  for(let x=10;x<innerWidth;x+=12)for(let y=10;y<innerHeight;y+=12)found.add(window.partAt(x,y))
-  return [...found]
- })
- await p.locator('#views').getByRole('button',{name:'3D-план',exact:true}).click()
+ await openView('3D-план')
  const front=await planParts()
  for(const id of ['toilet','floor-tile','door'])assert.ok(front.includes(id),'3D-план: не видно '+id)
  assert.ok(!front.includes('mirror'))
@@ -184,7 +235,7 @@ try{
  const back=await planParts()
  for(const id of ['mirror','washer','door'])assert.ok(back.includes(id),'3D-план после поворота: не видно '+id)
  // The box moves between two walls; choosing a place from another view shows the result.
- await p.locator('#views').getByRole('button',{name:'Раковина',exact:true}).click()
+ await openView('Раковина')
  await setOption('holder','toilet')
  assert.equal(await p.locator('#views .on').textContent(),'Унитаз')
  const atToilet=await pointOf('Унитаз','paper-holder')
@@ -198,38 +249,117 @@ try{
  await p.screenshot({path:'.preview/holder-toilet.png'})
  await setOption('holder','side')
  await p.waitForFunction(point=>window.partAt(...point)==='paper-holder',atSide)
- // Real mouse clicks open, close and switch things.
- const state=()=>p.evaluate(()=>window.sceneState())
- const click=async(view,part)=>{
-  await p.mouse.click(...await pointOf(view,part))
-  await p.evaluate(()=>window.settle())
-  return state()
- }
  for(const [view,part,id=part] of [['Дверь','door'],['Дверь','wc-cabinet'],['Полка','vanity-shelf'],['Полка','washer'],['Полка','dryer'],['Унитаз','paper-holder']]){
   assert.ok((await click(view,part)).open.includes(id),'Не открылось: '+id)
   assert.ok(!(await click(view,part)).open.includes(id),'Не закрылось: '+id)
  }
  assert.ok((await click('Унитаз','toilet')).open.includes('toilet'))
+ await p.evaluate(()=>window.advance(4.1))
  await p.waitForFunction(()=>!window.sceneState().open.includes('toilet')&&!window.sceneState().moving,null,{timeout:30000})
- assert.deepEqual((await click('Лейка','shower-mixer')).water,['overhead'])
- assert.deepEqual((await click('Лейка','shower-mixer')).water,['hand'])
- assert.deepEqual((await click('Лейка','shower-mixer')).water,[])
+ // The lever goes down before the leaf moves, on both sides. A closing door leaves it alone.
+ const lever=()=>p.evaluate(async()=>{
+  const rest=window.leverTips(),low=[0,0];window.act('door')
+  while(window.sceneState().moving){window.leverTips().forEach((y,i)=>{low[i]=Math.max(low[i],rest[i]-y)});await new Promise(requestAnimationFrame)}
+  return {low,back:window.leverTips().map((y,i)=>Math.abs(y-rest[i]))}
+ })
+ const opening=await lever(),closing=await lever()
+ assert.ok(opening.low.every(v=>v>.05)&&opening.back.every(v=>v<.001),'Ручка двери не нажимается вниз: '+JSON.stringify(opening))
+ assert.ok(closing.low.every(v=>v<.002),'Ручка двери нажимается при закрывании: '+JSON.stringify(closing))
+ // The middle lever turns the water on and off, the left one chooses the shower.
+ const knob=async name=>{await p.evaluate(name=>{window.act('shower-mixer',name);window.settle()},name);return (await state()).water}
+ assert.deepEqual(await knob('Переключатель'),[]);assert.deepEqual(await knob('Переключатель'),[])
+ assert.deepEqual(await knob('Смеситель'),['overhead']);assert.deepEqual(await knob('Переключатель'),['hand'])
+ assert.deepEqual(await knob('Смеситель'),[]);assert.deepEqual(await knob('Смеситель'),['hand'])
+ assert.deepEqual(await knob('Переключатель'),['overhead']);assert.deepEqual(await knob('Смеситель'),[])
+ const knobs=json.nodes.filter(node=>/^(Переключатель|Смеситель) • /.test(node.name)).map(node=>[node.name.split(' ')[0],placeOf(node)[0]]).filter(k=>Math.abs(k[1])>.1)
+ assert.ok(Math.max(...knobs.filter(k=>k[0]==='Переключатель').map(k=>k[1]))<Math.min(...knobs.filter(k=>k[0]==='Смеситель').map(k=>k[1])),'Переключатель душа не слева от смесителя')
  assert.deepEqual((await click('Раковина','basin-faucet')).water,['basin'])
  assert.deepEqual((await click('Раковина','basin-faucet')).water,[])
+ // Rings on the wet floor come from falling drops only: with the shower off the film is smooth, then the floor is dry.
+ const film=await p.evaluate(async()=>{
+  const canvas=document.querySelector('canvas');[...document.querySelectorAll('#views button')].find(b=>b.textContent==='Трап').click();window.settle()
+  const frame=()=>new Promise(done=>requestAnimationFrame(()=>{
+   const w=canvas.width*.2|0,h=canvas.height*.1|0,c=document.createElement('canvas');c.width=w;c.height=h
+   const g=c.getContext('2d');g.drawImage(canvas,canvas.width*.4,canvas.height*.6,w,h,0,0,w,h);done(g.getImageData(0,0,w,h))
+  }))
+  // Share of pixels, in percent, where the water makes a sharp edge: rings do, a smooth film does not.
+  const dry=await frame(),rough=({data,width})=>{let sharp=0,n=0;for(let i=4;i<data.length-4;i+=4)if((i/4)%width>1){sharp+=Math.abs((data[i]-dry.data[i])*2-(data[i-4]-dry.data[i-4])-(data[i+4]-dry.data[i+4]))>9;n++}return sharp/n*100}
+  const result={};window.act('overhead-shower');window.advance(3);await frame();window.advance(.01);result.on=rough(await frame())
+  window.act('overhead-shower');window.advance(.6);result.off=rough(await frame())
+  window.advance(3);result.dry=rough(await frame());return result
+ })
+ console.log('Вода на полу душа',JSON.stringify(film))
+ assert.ok(film.on>5&&film.off<1.5&&film.dry===0,'Душ выключен, а на воде круги от капель: '+JSON.stringify(film))
+ // The mirror shows the wood as it is, only a little darker because of the glass.
+ const reflected=await p.evaluate(async()=>{
+  const mean=async(url,...area)=>{const read=await window.pixels(url)
+   const d=read(...(area.length?area:[0,0,read.width,read.height])),sum=[0,0,0];for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)sum[k]+=d[i+k];return sum.map(v=>Math.round(v/d.length*4))}
+  const result=[]
+  for(const light of ['day','evening']){
+   document.querySelector(`[data-light=${light}]`).click()
+   result.push([await mean(window.captureWood(1)),await mean(window.capture('Умывальник',1300,1000),552,350,84,110)])
+  }
+  document.querySelector('[data-light=day]').click();return result
+ })
+ console.log('Дерево и его отражение, день и вечер',JSON.stringify(reflected))
+ for(const [real,mirrored] of reflected)real.forEach((v,i)=>assert.ok(mirrored[i]>v*.82&&mirrored[i]<v*1.04,'Дерево в зеркале другого тона: '+JSON.stringify(reflected)))
  // The bidet spray needs the open bowl: there is no drain in the floor next to the WC.
  const spray=await click('Унитаз','hygienic-shower')
  assert.deepEqual(spray.water,['hygienic']);assert.ok(spray.open.includes('toilet'),'Крышка закрыта, а вода течёт')
  const dry=await click('Унитаз','hygienic-shower')
  assert.deepEqual(dry.water,[]);assert.ok(!dry.open.includes('toilet'))
+ // In the evening the glaze must not show highlights of lights that do not exist.
+ const glare=()=>p.evaluate(async()=>{
+  document.querySelector('[data-light=evening]').click()
+  ;[...document.querySelectorAll('#views button')].find(b=>b.textContent==='Унитаз').click()
+  window.act('toilet');window.settle()
+  const read=await window.pixels(window.capture('Унитаз',innerWidth,innerHeight),innerWidth,innerHeight)
+  // Asking for the part under a point is slow: a coarse grid finds the toilet, a fine one reads it, brightest points first.
+  // The first of them that is inside the toilet is the answer. Its outline is left out, the wall shines through there.
+  const at=[];for(let y=10;y<innerHeight;y+=20)for(let x=10;x<innerWidth;x+=20)if(window.partAt(x,y)==='toilet')at.push([x,y])
+  const [xs,ys]=[0,1].map(i=>at.map(q=>q[i])),fine=[]
+  for(let y=Math.min(...ys)-16;y<Math.max(...ys)+20;y+=4)for(let x=Math.min(...xs)-16;x<Math.max(...xs)+20;x+=4){const [r,g,b]=read(x,y);fine.push([(r+g+b)/3,x,y])}
+  const top=fine.sort((a,b)=>b[0]-a[0]).find(([,x,y])=>[[0,0],[5,0],[-5,0],[0,5],[0,-5]].every(([a,b])=>window.partAt(x+a,y+b)==='toilet'))
+  window.act('toilet');window.settle();document.querySelector('[data-light=day]').click()
+  return {max:top?.[0],points:at.length}
+ })
+ const shine=await glare();console.log('Блик в чаше вечером',JSON.stringify(shine))
+ assert.ok(shine.points>25&&shine.max<80,'Вечером в чаше унитаза неестественный блик: '+JSON.stringify(shine))
+ // A strip light next to a wall burned a bright spot on the shower side of the divider.
+ const sheets=await p.evaluate(async()=>{
+  const shot=async(view,layers,evening)=>{
+   document.querySelector(`[data-light=${evening?'evening':'day'}]`).click()
+   return window.pixels(window.capture(view,1300,1100,layers),1300,1100)
+  }
+  const room=await shot('3D-план',[],true);let spot=0
+  for(let x=500;x<570;x+=10)for(let y=290;y<430;y+=10){const d=room(x,y,9,9);let sum=0;for(let i=0;i<d.length;i+=4)sum+=(d[i]+d[i+1]+d[i+2])/3;spot=Math.max(spot,sum/81)}
+  const sheet=[],boards=[]
+  for(const evening of [false,true]){sheet.push([...(await shot('3D-план',['water'],evening))(4,4)].slice(0,3));boards.push((await shot('Щиток',['water'],evening))(450,350,400,400))}
+  const day=await shot('3D-план',[],false) // leaves the page as it was: day, no drawing
+  const plans=[day,room].map(read=>[...read(40,540)].slice(0,3))
+  // Lines and texts change with the sheet, equipment keeps its colour.
+  let same=0,equipment=0
+  for(let i=0;i<boards[0].length;i+=4){const [a,b]=boards.map(d=>[d[i],d[i+1],d[i+2]]);if(Math.min(...a)>235||Math.max(...b)<30)continue;equipment++;if(a.every((v,k)=>Math.abs(v-b[k])<6))same++}
+  return {plans,spot,sheet,equipment,same:same/equipment}
+ })
+ console.log('Вечер: стена душа и лист инженерки',JSON.stringify(sheets))
+ // The plan stands on a light backdrop by day and on a dark one in the evening, from the very first frame.
+ assert.ok(Math.min(...sheets.plans[0])>210&&Math.max(...sheets.plans[1])<60,'Фон 3D-плана: днём светлый, вечером тёмный: '+JSON.stringify(sheets.plans))
+ assert.ok(sheets.spot<115,'Вечером светящееся пятно на стене душа')
+ assert.ok(Math.min(...sheets.sheet[0])>235&&Math.max(...sheets.sheet[1])<30,'Лист инженерки: днём белый, вечером чёрный')
+ assert.ok(sheets.equipment>5000&&sheets.same>.9,'Цвет щитка зависит от света')
  // The water has no sound.
  assert.ok(!/AudioContext/.test(await p.content()),'В сцене остался звук')
+ // The menu holds the views the owner uses; the rest are gallery pictures.
+ assert.deepEqual((await p.locator('#views button').allTextContents()).slice(0,3),['3D-план','Сверху','Умывальник'])
+ for(const name of ['Текстура','Выступ','Разделение','Электрика'])assert.equal(await p.locator('#views').getByRole('button',{name,exact:true}).count(),0,'Лишний вид в меню: '+name)
  // Keys only click, the light changes only from the menu. Lamps do not react.
  const before=await state()
  const light=()=>p.locator('[data-light][aria-pressed=true]').allTextContents(),lightBefore=await light()
  for(const part of ['ceiling-light','led-strip'])await p.evaluate(id=>window.act(id),part)
  assert.deepEqual(await state(),before)
- assert.deepEqual((await click('Электрика','switches')).pressed.length,1)
- assert.deepEqual(await click('Электрика','switches'),before)
+ assert.deepEqual((await click('Дверь','switches')).pressed.length,1)
+ assert.deepEqual(await click('Дверь','switches'),before)
  assert.deepEqual((await click('Унитаз','vent-switch')).pressed,['Клавиша • вентиляция'])
  assert.deepEqual(await click('Унитаз','vent-switch'),before)
  await click('Унитаз','flush-plate')
@@ -250,30 +380,85 @@ try{
   if(part==='far-filter')await p.screenshot({path:'.preview/far-filter.png'})
   await p.mouse.click(...point);await hidden()
  }
+}
+async function surfacesAndSystems(){
+ const p=await room()
+ const {openView,twoFrames,planParts,state}=tools(p)
  // No two visible surfaces share a plane, otherwise stripes flicker while the camera moves.
  for(const [view,...turns] of [['Щиток',[0,0],[.5,0],[-.5,0]],['Полотенцесушитель',[0,0],[0,.4],[-1.2,-.3]],['Полка',[0,0],[.5,0]],['Дверь',[0,0],[.4,0]],['Умывальник',[0,0],[0,.4]],['Сверху',[0,0]]]){
-  await p.locator('#views').getByRole('button',{name:view,exact:true}).click()
+  await openView(view)
   await p.evaluate(()=>window.settle())
   for(const turn of turns){const share=await p.evaluate(turn=>window.flicker(...turn),turn);assert.ok(share<.0015,`Мерцание на ракурсе ${view} ${turn}: ${(share*100).toFixed(2)}% пикселей`)}
  }
- // The X-ray goes to the cutaway plan, every layer shows its own systems and the finish comes back.
- await p.locator('#views').getByRole('button',{name:'Умывальник',exact:true}).click()
- for(const [layer,has,lacks] of [['all',['frame','water-hot','water-cold','cable','sewer'],[]],['frame',['frame'],['cable','water-hot']],['water',['water-hot','sewer','floor-heating'],['cable']],['power',['cable'],['water-hot','floor-heating']]]){
-  await setOption('xray',layer)
+ // «Инженерка» opens with every layer on the cutaway plan, a tick takes a layer away, the last one brings the finish back.
+ // The list and the drawing go together: one click shows both, a click on the drawing keeps both, the next click on the button hides both.
+ await openView('Умывальник')
+ const everything=['frame','water','power','vent']
+ const setLayers=async wanted=>{
+  if(await p.locator('#systems-picker').isHidden())await p.locator('#systems-toggle').click()
+  await p.locator('#systems-picker').waitFor()
+  // Ticks first, then crosses: the last layer taken away closes the list.
+  for(const on of [true,false])for(const id of everything){
+   const button=p.locator(`[data-system=${id}]`)
+   if(wanted.includes(id)===on&&(await button.getAttribute('aria-pressed')==='true')!==on)await button.click()
+  }
+  await p.locator('#systems-picker').waitFor({state:wanted.length?'visible':'hidden'})
+  assert.deepEqual((await state()).systems.sort(),[...wanted].sort())
+  await twoFrames()
+ }
+ const furniture=['toilet','washer','dryer','heated-rail','worktop','wall-tile','floor-tile','door','mirror','overhead-shower','hygienic-shower']
+ const list=p.locator('#systems-picker'),button=p.locator('#systems-toggle')
+ for(let i=0;i<2;i++){
+  await button.click();assert.deepEqual((await state()).systems,everything);assert.ok(await list.isVisible())
+  await p.mouse.click(60,300);assert.ok(await list.isVisible()&&(await state()).systems.length===4,'Клик по чертежу закрыл список')
+  await button.click();assert.deepEqual((await state()).systems,[]);assert.ok(await list.isHidden(),'«Инженерка» выключена, а список открыт')
+ }
+ const pipes=['water-hot','water-cold','sewer','floor-heating']
+ for(const [layers,has,lacks] of [[everything,['frame','cable','vent-duct',...pipes],[]],[['frame'],['frame'],['cable','vent-duct','installation',...pipes]],[['water'],[...pipes,'installation'],['cable','frame','vent-duct']],[['power'],['cable','socket-box'],['frame','vent-duct',...pipes]],[['vent'],['vent-duct','vent-fan'],['frame','cable',...pipes]]]){
+  await setLayers(layers)
   assert.equal(await p.locator('#views .on').textContent(),'3D-план')
   const seen=await planParts()
-  for(const id of has)assert.ok(seen.includes(id),`Рентген ${layer}: не видно ${id}`)
-  for(const id of lacks)assert.ok(!seen.includes(id),`Рентген ${layer}: лишнее ${id}`)
-  if(layer==='all'){assert.ok(await p.locator('#legend').isVisible());await p.screenshot({path:'.preview/xray.png'})}
+  for(const id of has)assert.ok(seen.includes(id),`Инженерка ${layers}: не видно ${id}`)
+  for(const id of [...lacks,...furniture])assert.ok(!seen.includes(id),`Инженерка ${layers}: лишнее ${id}`)
+  assert.ok(await p.locator('#legend').isVisible()||layers[0]==='frame'&&layers.length===1)
+  // Texts never lie on one another or under the controls.
+  const labels=await p.evaluate(()=>window.callouts()),[top,bottom]=await p.evaluate(()=>[document.querySelector('header').offsetHeight,innerHeight-document.querySelector('footer').offsetHeight])
+  if(layers[0]!=='frame'||layers.length>1)assert.ok(labels.length>=3,`Инженерка ${layers}: нет подписей`)
+  const box=await list.boundingBox()
+  labels.forEach(({title,rect:a},i)=>{
+   assert.ok(a[2]<=box.x||a[0]>=box.x+box.width||a[3]<=box.y||a[1]>=box.y+box.height,'Подпись под списком: '+title)
+   assert.ok(a[0]>=0&&a[2]<=1280&&a[1]>=top-1&&a[3]<=bottom+1,'Подпись за краем: '+title)
+   for(const {title:other,rect:b} of labels.slice(i+1))assert.ok(a[2]<=b[0]||b[2]<=a[0]||a[3]<=b[1]||b[3]<=a[1],`Подписи одна на другой: ${title}, ${other}`)
+  })
+  await p.screenshot({path:`.preview/systems-${layers.length>1?'all':layers[0]}.png`})
  }
- await setOption('xray','off')
- assert.ok(!(await planParts()).includes('cable')&&await p.locator('#legend').isHidden())
+ // Owner: two stacks in the shaft, the WC goes straight back into the working one, everything else comes to it from the shower side.
+ const [soil,waste,stack,vent]=await p.evaluate(()=>['Унитаз прямо в стояк','Канализация в стенах','Рабочий стояк','Фановый стояк'].map(window.pipeEnds))
+ const meets=(end,pipe)=>Math.hypot(end[0]-pipe[0][0],end[2]-pipe[0][2])<.001
+ assert.ok(meets(soil[1],stack)&&Math.abs(soil[0][0]-soil[1][0])<.001,'Унитаз не идёт прямо в рабочий стояк')
+ assert.ok(meets(waste[1],stack)&&waste[1][1]<soil[1][1],'Слив с пола не приходит в рабочий стояк ниже унитаза')
+ assert.ok(!meets(soil[1],vent)&&!meets(waste[1],vent),'Слив заведён в фановый стояк')
+ // The kitchen duct goes over the middle of the shower into the shaft, the bathroom duct straight out through the shower wall.
+ const [kitchen,own,out]=await p.evaluate(()=>['Вытяжка кухни','Вытяжка кухни в шахту','Вытяжка санузла к соседям'].map(window.pipeEnds))
+ assert.ok(Math.abs(kitchen[1][2]+1)<.03&&Math.abs(own[1][2]+1)<.03&&own[1][0]>.05&&own[1][0]<stack[0][0]-.15,'Вытяжка кухни не посередине душа или не в своём канале')
+ assert.ok(out[1][2]<-1.5&&out[1][0]<0&&out[1][0]>-.2,'Вытяжка санузла не уходит через правый угол стены душа')
+ await setLayers([])
+ assert.ok(!(await planParts()).includes('cable')&&(await planParts()).includes('toilet')&&await p.locator('#legend').isHidden())
+}
+async function popupsAndExport(){
+ const p=await room()
+ const {options,openPicker,snapshot,card,openView,pointOf,showPart,hidden}=tools(p)
+ const original=await snapshot()
+ await openPicker()
+ await options.nth(1).click()
+ await p.locator('#wood-picker').waitFor({state:'hidden'})
+ await openView('Душ')
+ await p.screenshot({path:'.preview/mdf-casella.png'})
  // Object with a reference; the popup opens without moving the mouse and closes on release.
  await p.mouse.move(...await pointOf('Раковина','basin-faucet'))
  assert.ok(await card.isHidden())
  await p.keyboard.down('Meta')
  await showPart('basin-faucet','DE-0322I-MG')
- await card.locator('img').evaluate(image=>image.decode())
  assert.equal(await card.locator('a').getAttribute('href'),catalog.get('dericci-de-0322i-mg-basin-faucet').catalogUrl)
  await p.screenshot({path:'.preview/inspect-reference.png'})
  // The cursor reaches the link without losing the popup.
@@ -287,15 +472,15 @@ try{
  await p.keyboard.down('Control')
  await showPart('hygienic-shower','Ссылки на каталог нет')
  await p.keyboard.up('Control');await hidden()
- await p.mouse.move(...await pointOf('Электрика','switches'))
+ await p.mouse.move(...await pointOf('Дверь','switches'))
  await p.keyboard.down('Control')
  await showPart('switches','Образцов и ссылок нет')
  assert.equal(await card.locator('img,a').count(),0)
  await p.keyboard.up('Control');await hidden()
- const handle=await pointOf('Электрика','door-handle')
+ const handle=await pointOf('Дверь','door-handle')
  await p.mouse.move(...handle)
  await p.keyboard.down('Control')
- await showPart('door-handle','SPUTNIK-SM')
+ await showPart('door-handle','Запасной ключ лежит внутри ручки')
  await p.screenshot({path:'.preview/inspect-handle.png'})
  // Control+click neither opens the browser menu nor turns the camera.
  assert.ok(await p.locator('canvas').evaluate(can=>!can.dispatchEvent(new MouseEvent('contextmenu',{ctrlKey:true,cancelable:true}))))
@@ -304,9 +489,9 @@ try{
  await p.evaluate(()=>window.dispatchEvent(new Event('blur')));await hidden()
  await p.keyboard.up('Control')
  // The popup follows the selected decor; EGGER H1386 is active here.
- await p.mouse.move(...await pointOf('Дверь','door'))
+ await p.mouse.move(...await pointOf('Дверь','wc-cabinet'))
  await p.keyboard.down('Meta')
- await showPart('door','H1386 ST40')
+ await showPart('wc-cabinet','H1386 ST40')
  assert.equal(await card.locator('a').getAttribute('href'),catalog.get('egger-h1386-40').catalogUrl)
  await p.screenshot({path:'.preview/inspect-decor.png'})
  await p.mouse.move(...await pointOf('Раковина','worktop'))
@@ -317,12 +502,11 @@ try{
  await p.mouse.move(...await pointOf('Умывальник','mirror'))
  await showPart('mirror','Образцов и ссылок нет')
  await p.keyboard.up('Meta');await hidden()
- await p.getByRole('button',{name:'Душ',exact:true}).click()
+ await openView('Душ')
  const download=p.waitForEvent('download',{timeout:100000})
  await p.locator('#save').click()
  const exported=fs.readFileSync(await(await download).path())
- const exportedJson=JSON.parse(exported.subarray(20,20+exported.readUInt32LE(12)))
- const selectedMaterials=exportedJson.materials.filter(m=>m.name==='EGGER H1386 ST40')
+ const selectedMaterials=gltf(exported).materials.filter(m=>m.name==='EGGER H1386 ST40')
  assert.equal(selectedMaterials.length,3)
  for(const material of selectedMaterials)assert.ok(material.pbrMetallicRoughness.baseColorTexture)
  await openPicker()
@@ -330,11 +514,35 @@ try{
  await options.first().click()
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  assert.deepEqual(await snapshot(),original)
- await p.mouse.move(...await pointOf('Дверь','door'))
+ await p.mouse.move(...await pointOf('Дверь','wc-cabinet'))
  await p.keyboard.down('Meta')
- await showPart('door','PS3143BW')
+ await showPart('wc-cabinet','PS3143BW')
+ // The door is a hidden door with its own finish, not a board.
+ await p.mouse.move(...await pointOf('Дверь','door'))
+ await showPart('door','ProfilDoors Invisible')
+ assert.ok(!/МДФ|WOODECO|EGGER/.test(await card.innerText()))
  await p.screenshot({path:'.preview/inspect-woodeco.png'})
  await p.keyboard.up('Meta');await hidden()
+}
+// Every photo of every card is on the page already: the server may be gone when the card opens.
+async function photosInCards(){
+ const p=await room()
+ await p.waitForFunction(()=>window.photosReady)
+ await p.route('**/*',route=>route.abort())
+ const shown=await p.evaluate(async()=>{
+  const result=[]
+  for(const id of new Set(window.partNames()))for(const image of window.cardImages(id)){
+   await image.decode().catch(()=>{})
+   result.push([id,image.naturalWidth,image.src.slice(0,5)])
+  }
+  return result
+ })
+ const wanted=Object.keys(objects).filter(id=>objects[id].refs.some(ref=>/\.(png|jpe?g|webp)$/.test(catalog.get(ref).path??'')))
+ assert.ok(shown.length>30&&wanted.every(id=>shown.some(([other])=>other===id)),'Не у всех предметов есть фото: '+wanted.filter(id=>!shown.some(([other])=>other===id)))
+ for(const [id,width,scheme] of shown)assert.ok(width>=100&&scheme==='blob:','Фото не показано: '+id)
+}
+try{
+ await Promise.all([galleryAndDecors(),clicks(),surfacesAndSystems(),popupsAndExport(),photosInCards()])
  assert.deepEqual(errors,[])
- console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · место WC-бокса · клики по предметам · рентген · мобильное управление · локальная сборка')
-}finally{await b.close()}
+ console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка')
+}finally{await b.close();server.close()}

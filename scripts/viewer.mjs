@@ -1,29 +1,71 @@
+// Builds the 3D bathroom. On the site every part is a separate hashed file, loaded when it is needed.
+// `standalone` puts the same scene into one HTML file that opens without a server.
 import fs from 'node:fs'
+import path from 'node:path'
+import * as esbuild from 'esbuild'
+import {emit,lossless,model,picture,folder,site} from './assets.mjs'
 import {loadMaterials,loadObjects,samplePath} from './materials.mjs'
-fs.mkdirSync('dist/bathroom',{recursive:true})
-const read=f=>fs.readFileSync(f,'utf8'), b64=f=>fs.readFileSync(f).toString('base64')
-const prefix='node_modules/three/', src={}
-for(const [name,file] of Object.entries({core:'build/three.core',three:'build/three.module',round:'examples/jsm/geometries/RoundedBoxGeometry',mirror:'examples/jsm/objects/Reflector',room:'examples/jsm/environments/RoomEnvironment',glb:'examples/jsm/exporters/GLTFExporter'}))src[name]=Buffer.from(read(prefix+file+'.js').replaceAll('./three.core.js','core')).toString('base64')
-let html=read('src/rooms/bathroom/index.html').replace('<link rel="stylesheet" href="scene.css">',()=>'<style>'+read('src/rooms/bathroom/scene.css')+'</style>').replace('/*LIB*/',JSON.stringify(src)).replace('/*SCENE*/',()=>read('src/rooms/bathroom/scene.js').replace('/*SYSTEMS*/',()=>read('src/rooms/bathroom/systems.js')).replace('/*ACTIONS*/',()=>read('src/rooms/bathroom/actions.js'))).replace('TILE_DATA',b64('assets/textures/bathroom/pamesa-erding-pearl.jpg'))
-html=html.replace('WASH_DATA',b64('assets/textures/bathroom/dreame-l9-w1.png')).replace('DRY_DATA',b64('assets/textures/bathroom/dreame-l9-d1.png'))
-html=html.replace("PURA_DATA",b64("assets/models/bathroom/gsi-pura.bin"))
-html=html.replace('DECOR_DATA',b64('assets/textures/bathroom/woodeco.png'))
-const woodOptions=JSON.parse(read('src/rooms/bathroom/wood-options.json')).map(option=>{
- const root='assets/textures/bathroom/egger/'+option.id
- return {
-  ...option,
-  texture:'data:image/jpeg;base64,'+b64(root+'.jpg'),
-  thumbnail:'data:image/jpeg;base64,'+b64(root+'-swatch.jpg')
+const read=file=>fs.readFileSync(file,'utf8'),source='src/rooms/bathroom/',textures='assets/textures/bathroom/'
+export async function buildViewer({standalone=false,out=site}={}){
+ const add=async(name,data)=>{const url=emit(name,await data,{inline:standalone});return standalone?url:'../'+url}
+ const [tile,board,washer,dryer,toilet]=await Promise.all([
+  add('stone.jpg',fs.readFileSync(textures+'pamesa-erding-pearl.jpg')),add('woodeco.webp',lossless(textures+'woodeco.png')),
+  add('washer.webp',lossless(textures+'dreame-l9-w1.png')),add('dryer.webp',lossless(textures+'dreame-l9-d1.png')),
+  add('toilet.bin',model('assets/models/bathroom/gsi-pura.bin'))
+ ])
+ const woods=await Promise.all(JSON.parse(read(source+'wood-options.json')).map(async({board,swatch,...option})=>{
+  // The links to the source pictures stay in the file, the page has no use for them.
+  const root=textures+'egger/'+option.id
+  return {...option,texture:await add(option.id+'.jpg',fs.readFileSync(root+'.jpg')),thumbnail:await add(option.id+'-swatch.webp',picture(root+'-swatch.jpg',{width:132,quality:86}))}
+ }))
+ const materials=new Map(loadMaterials().map(item=>[item.id,item])),refs={}
+ for(const id of new Set(Object.values(loadObjects()).flatMap(object=>object.refs))){
+  const item=materials.get(id),sample=samplePath(item)
+  refs[id]={description:item.description,article:item.article,url:item.catalogUrl,photo:sample&&await add(id+'.webp',picture(sample,{width:520,quality:80}))}
  }
-})
-html=html.replace('/*WOOD_OPTIONS*/ []',()=>JSON.stringify(woodOptions))
-const materials=new Map(loadMaterials().map(item=>[item.id,item]))
-const refs={}
-for(const id of new Set(Object.values(loadObjects()).flatMap(object=>object.refs))){
- const item=materials.get(id),sample=samplePath(item)
- refs[id]={description:item.description,article:item.article,url:item.catalogUrl,photo:sample&&'data:image/jpeg;base64,'+b64(sample)}
+ const put=(text,values)=>Object.entries(values).reduce((text,[mark,value])=>{
+  if(text.split(mark).length!==2)throw new Error('Сборка: метка '+mark+' должна быть одна')
+  return text.replace(mark,()=>value)
+ },text)
+ const scene=put(read(source+'scene.js'),{
+  '/*FILES*/ {}':JSON.stringify({tile,board,washer,dryer,toilet}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
+  '/*OBJECTS*/ {}':JSON.stringify(loadObjects()),'/*REFS*/ {}':JSON.stringify(refs),
+  '/*SYSTEMS*/':read(source+'systems.js'),'/*ACTIONS*/':read(source+'actions.js')
+ })
+ const {metafile,outputFiles}=await esbuild.build({
+  entryPoints:{bathroom:'scene'},bundle:true,format:'esm',target:'es2022',minify:true,metafile:true,write:false,legalComments:'none',charset:'utf8',
+  splitting:!standalone,outdir:site+'/'+folder,entryNames:'[name].[hash]',chunkNames:'[name].[hash]',
+  plugins:[{name:'scene',setup(build){
+   build.onResolve({filter:/^scene$/},()=>({path:'scene',namespace:'scene'}))
+   build.onLoad({filter:/.*/,namespace:'scene'},()=>({contents:scene,resolveDir:process.cwd(),loader:'js'}))
+  }}]
+ })
+ const css=(await esbuild.transform(read(source+'scene.css'),{loader:'css',minify:true})).code
+ const views=[...scene.match(/const positions=\{(.*)\}/)[1].matchAll(/'([^']+)':\[/g)].map(match=>match[1])
+ let script,head='',poster=''
+ if(standalone)script='<script type="module">'+outputFiles[0].text.replaceAll('</script','<\\/script')+'</script>'
+ else{
+  for(const file of outputFiles){fs.mkdirSync(path.dirname(file.path),{recursive:true});fs.writeFileSync(file.path,file.contents)}
+  const entry=Object.keys(metafile.outputs).find(file=>metafile.outputs[file].entryPoint)
+  const needed=[entry,...metafile.outputs[entry].imports.filter(item=>item.kind==='import-statement').map(item=>item.path)].map(file=>'../'+path.relative(site,file))
+  script=`<script type="module" src="${needed[0]}"></script>`
+  // The first frame is a ready picture: the live scene takes its place when it is drawn, pixel for pixel the same.
+  const set=async(name,widths,format,quality)=>(await Promise.all(widths.map(async width=>await add(name+'.'+format,picture('assets/posters/bathroom/'+name+'.png',{width,format,quality}))+' '+width+'w'))).join(', ')
+  const wide='sizes="max(100vw,240vh)"',tall='sizes="100vw"',portrait='(max-aspect-ratio:54/100)'
+  const [wideAvif,wideWebp,tallAvif]=await Promise.all([set('wide',[1280,1920,2880],'avif',62),set('wide',[1920],'webp',82),set('tall',[640,1170],'avif',62)])
+  poster=`<picture id="poster"><source media="${portrait}" type="image/avif" srcset="${tallAvif}" ${tall}><source type="image/avif" srcset="${wideAvif}" ${wide}><img src="${wideWebp.split(' ')[0]}" alt="" fetchpriority="high" decoding="sync"></picture>`
+  head=needed.map(url=>`<link rel="modulepreload" href="${url}">`).join('')
+   +[tile,board,washer,dryer].map(url=>`<link rel="preload" as="image" href="${url}" crossorigin>`).join('')+`<link rel="preload" as="fetch" href="${toilet}" crossorigin>`
+ }
+ const html=put(read(source+'index.html'),{
+  '<link rel="stylesheet" href="scene.css">':'<style>'+css+'</style>'+head,'<!--POSTER-->':poster,
+  '<!--VIEWS-->':views.map(name=>`<button${name==='Умывальник'?' class="on"':''}>${name}</button>`).join(''),'<!--SCENE-->':script
+ })
+ const target=standalone?out:out+'/bathroom/index.html'
+ fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,html)
+ if(!standalone)fs.copyFileSync('node_modules/three/LICENSE',site+'/bathroom/three-license.txt')
 }
-html=html.replace('/*OBJECTS*/ {}',()=>JSON.stringify(loadObjects())).replace('/*REFS*/ {}',()=>JSON.stringify(refs))
-fs.writeFileSync('dist/bathroom/index.html',html)
-
-fs.copyFileSync('node_modules/three/LICENSE','dist/bathroom/three-license.txt')
+if(process.argv.includes('--standalone')){
+ await buildViewer({standalone:true,out:'.preview/bathroom.html'})
+ console.log('Готово: .preview/bathroom.html, открывается без сервера')
+}

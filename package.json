@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:file": "node scripts/viewer.mjs --standalone",
     "dev": "npm run build && node scripts/serve.mjs",
     "preview": "node scripts/serve.mjs",
     "render": "node scripts/render.mjs",
@@ -12,7 +13,7 @@
     "materials": "node scripts/materials.mjs",
     "agents": "node scripts/agents.mjs",
     "agents:check": "node scripts/agents.mjs --check",
-    "test": "npm run agents:check && node scripts/materials.mjs --check && node scripts/smoke.mjs"
+    "test": "npm run agents:check && node scripts/smoke.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -21,7 +22,10 @@
     "three": "0.186.1"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "meshoptimizer": "^1.3.0",
     "playwright-core": "1.63.0",
+    "sharp": "^0.35.6",
     "yaml": "2.9.1"
   }
 }

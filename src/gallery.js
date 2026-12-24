@@ -1,7 +1,6 @@
 const $=s=>document.querySelector(s)
 let current,position
 const num=n=>String(n).padStart(2,'0')
-const imagePath=(room,key)=>'assets/renders/'+room+'/'+key+'.png'
 const go=(i,j)=>{location.hash=rooms[i][0]+'/'+rooms[i][3][j][0]}
 rooms.forEach(([slug,name])=>{
  const a=document.createElement('a');a.href='#'+slug;a.textContent=name;$('nav').append(a)
@@ -23,7 +22,8 @@ function show(){
   })
  }
  const [id,title]=views[position]
- $('#full').href=$('#hero').src=imagePath(room,id);$('#hero').alt=name+' · '+title
+ const [small,medium,full]=images[room+'/'+id]
+ $('#hero').srcset=`${small} 960w, ${medium} 1920w, ${full} 4096w`;$('#hero').src=medium;$('#full').href=full;$('#hero').alt=name+' · '+title
  $('#caption').textContent=title;$('#count').textContent=num(position+1)+' / '+num(views.length)
  $('#controls').hidden=views.length===1
  Array.from($('#choices').children).forEach((b,j)=>b.classList.toggle('active',j===position))

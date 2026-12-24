@@ -1,75 +1,105 @@
-// Inlined into scene.js by the build: X-ray, moving parts, water on click.
+// Inlined into scene.js by the build: «Инженерка», moving parts, water on click.
 const clock={value:0}
 function toggle(id,open){
+ finish()
  const m=mechanisms[id];m.target=Number(open??!m.target);m.closeAt=undefined;dirty=true
 }
-function settle(){for(const m of Object.values(mechanisms)){m.t=m.target;m.apply(m.t)}for(const id in films)soak(id,9);model.updateMatrixWorld(true);dirty=true}
+function settle(){for(const m of Object.values(mechanisms)){m.t=m.target;m.apply(m.t,m.target)}showInsides();for(const id in films)soak(id,9);model.updateMatrixWorld(true);dirty=true}
 
-options('light',value=>{
- const night=value==='evening'
+let evening=false
+// The drawing has its own light: equipment looks the same day and evening, only the sheet turns black.
+function applyLight(){
+ const night=evening&&!shownLayers.size
  mode.value=night?1.15:1
  // Evening: the ceiling lamps are off, only the strips are on.
  lampLevel.value=night?0:1
  lampGlass.color.set(night?0x5d5349:led.color)
  lamps.forEach(light=>{light.intensity=night?0:1.58})
- coveLight.intensity=night?.3:.55 // the strip itself is even, without a hot spot in the middle
+ coveLight.intensity=night?0:.55 // in the evening its place takes a light without a highlight
  stripLights.forEach(light=>{light.intensity=night?light.userData.evening:0})
  sky.intensity=night?.24:.91
  scene.environmentIntensity=night?.07:.225
  waterLight.value=night?.42:1
+ setSheet(evening);systemsBackground.set(shade(paper))
+ setPlanLook(evening?'evening':'day')
+ if(planView&&!shownLayers.size)scene.background=planBackground
+ document.body.classList.toggle('night',evening)
+ if(shownLayers.size&&planView)tintFrame(planNear)
+ for(const line of document.querySelectorAll('#legend b'))line.style.background=css(shade(networks[line.dataset.network].color))
+ for(const image of document.querySelectorAll('#legend img'))image.src=signImage(image.dataset.sign)
  dirty=true
-})
+}
 
-// X-ray: the finish turns into ghosts with outlines, the systems behind it stay solid.
-// Ghosts give way to the solid parts that touch them, otherwise the shared planes flicker.
-const behind={polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:64}
-const ghostWall=new T.MeshBasicMaterial({color:0x9fb8c9,transparent:true,opacity:.035,depthWrite:false,side:T.DoubleSide,...behind})
-const ghostThing=new T.MeshBasicMaterial({color:0x9fc4dc,transparent:true,opacity:.07,depthWrite:false,...behind})
-const ghostLine=new T.LineBasicMaterial({color:0x8fb6cf,transparent:true,opacity:.5})
-const ghostWalls=new Set(['wall-tile','floor-tile','ceiling','hallway']),ghostThings=new Set(['door','wc-cabinet','side-shelves','worktop','vanity-shelf','washer','dryer','mirror','paper-holder','shelf-decor'])
-function setXray(value){
- if(value===xray)return
- xray=value
- const on=xray!=='off'
- for(const [mesh,id] of parts){
-  const wall=ghostWalls.has(id)
-  if(mesh===mirror||!wall&&!ghostThings.has(id))continue
-  if(on&&!mesh.userData.ghost){
-   mesh.userData.finish=mesh.material;mesh.material=wall?ghostWall:ghostThing
-   if(!wall&&id!=='shelf-decor'&&!mesh.userData.outline){
-    mesh.userData.outline=new T.LineSegments(new T.EdgesGeometry(mesh.geometry,35),ghostLine);mesh.add(mesh.userData.outline)
-   }
-  }else if(!on&&mesh.userData.ghost)mesh.material=mesh.userData.finish
-  mesh.userData.ghost=on
-  if(mesh.userData.outline)mesh.userData.outline.visible=on
- }
+// «Инженерка»: the finish, furniture and fixtures disappear, the networks are drawn on a sheet over the thin outline of the room.
+const boardPart=id=>id==='manifold'||id?.startsWith('far-')
+// The mixers stay with the water, in the neutral grey of equipment.
+const mixers=new Set(['shower-mixer','basin-faucet']),mixerBody=drawn(0xc3cbd0)
+function setSystems(ids){
+ finish()
+ shownLayers.clear();for(const id of ids)shownLayers.add(id)
+ applyLight()
+ const on=shownLayers.size>0,water=shownLayers.has('water'),walls=on&&!(shownLayers.size===1&&shownLayers.has('frame'))
+ for(const object of [model,taps])object.traverse(o=>{
+  const id=parts.get(o),look=water&&mixers.has(id)?mixerBody:undefined
+  if(id){
+   o.userData.finish??=look&&o.material
+   if(o.userData.finish)o.material=look??o.userData.finish
+   if(!look)o.userData.finish=undefined
+  }
+  // The camera and the pointer see layer 0 only.
+  o.layers.set(!on||look||water&&boardPart(id)?0:1)
+ })
  mirror.visible=!on;systems.visible=on
- for(const list of Object.values(layers))for(const o of list)o.visible=xray==='all'||layers[xray]?.includes(o)
- $('#legend').hidden=!on;$('#cross').style.bottom=$('footer').offsetHeight+2+'px'
- for(const button of document.querySelectorAll('[data-xray]'))button.setAttribute('aria-pressed',String(button.dataset.xray===xray))
- planShell.visible=planView&&!on
- scene.background=on?xrayBackground:planView?planBackground:roomBackground
+ const visible=new Set([...shownLayers].flatMap(id=>layers[id]))
+ for(const o of systems.children)o.visible=o===building?walls:visible.has(o)
+ document.body.classList.toggle('drawing',on)
+ for(const item of document.querySelectorAll('#legend i'))item.hidden=!shownLayers.has(item.dataset.for)
+ $('#legend').hidden=!on
+ systemsToggle.setAttribute('aria-pressed',String(on))
+ for(const button of systemButtons)button.setAttribute('aria-pressed',String(shownLayers.has(button.dataset.system)))
+ planShell.visible=planView&&!on;document.body.classList.toggle('plan',planShell.visible)
+ scene.background=on?systemsBackground:planView?planBackground:roomBackground
+ showInsides()
  if(planView)cutWalls(planNear)
  dirty=true
 }
-options('xray',value=>{
- const start=xray==='off'&&value!=='off'
- setXray(value)
- if(start&&!planView)view(planName)
+// The legend comes from the same table as the drawing.
+{
+ const rows=[['water','cold'],['water','hot'],['water','mixed'],['water','drain'],['water','condensate'],['water','flow'],['water','back'],['power','power'],['power','lighting'],['vent','toiletAir'],['vent','kitchenAir']]
+ const item=(layer,name,look)=>{const o=document.createElement('i');o.dataset.for=layer;o.append(look,name);return o}
+ for(const [layer,id] of rows){const {name,code,color}=networks[id],line=document.createElement('b');line.dataset.network=id;line.style.background=css(color);$('#legend').append(item(layer,name+(code?' '+code:''),line))}
+ for(const [layer,kind] of [['power','lamp'],['power','switch'],['power','socket'],['power','junction'],['power','outlet'],['vent','fan'],['water','gully']]){const image=new Image();image.dataset.sign=kind;image.src=signImage(kind);image.alt='';$('#legend').append(item(layer,signNames[kind],image))}
+}
+options('light',value=>{evening=value==='evening';applyLight()})
+const systemsToggle=$('#systems-toggle'),systemButtons=[...document.querySelectorAll('[data-system]')]
+// One click on the button shows every layer and the list, the next one hides both: the list stays open as long as the drawing is on.
+// The list takes layers away, the last one switched off brings the room back.
+const systemsPicker=$('#systems-picker')
+systemsPicker.addEventListener('beforetoggle',event=>{
+ if(event.newState!=='open')return setSystems([])
+ if(shownLayers.size)return
+ setSystems(systemButtons.map(button=>button.dataset.system))
+ if(!planView)view(planName)
 })
+for(const button of systemButtons)button.onclick=()=>{
+ const ids=new Set(shownLayers),id=button.dataset.system
+ if(!ids.delete(id))ids.add(id)
+ if(ids.size)setSystems(ids);else systemsPicker.hidePopover()
+}
+// Where the texts of the drawing must not go.
+const takenByList=()=>{if(!systemsPicker.matches(':popover-open'))return [];const r=systemsPicker.getBoundingClientRect();return [[r.left,r.top,r.right,r.bottom]]}
 
 // Water. The room is simple enough to trace reflections analytically: ceiling, walls and the four lamps.
-const waterLight={value:1}
+const waterLight={value:1},taps=new T.Group();scene.add(taps)
 const roomGLSL=`uniform float light,lampLevel;
+float lamp(vec2 q,vec2 at){return exp(-dot(q-at,q-at)/.012);}
 vec3 room(vec3 p,vec3 d){
  vec3 wall=vec3(.62,.57,.51);
  if(d.y<=.02)return wall*.7*light;
  vec3 q=p+d*(2.6-p.y)/d.y;
  vec2 out2=max(abs(q.xz-vec2(0.,.02))-vec2(.9,1.42),0.);
  vec3 c=mix(vec3(.86,.83,.78),wall,smoothstep(0.,.5,length(out2)));
- float g=0.;
- g+=exp(-dot(q.xz-vec2(-.55,-.875),q.xz-vec2(-.55,-.875))/.012);g+=exp(-dot(q.xz-vec2(.55,-.32),q.xz-vec2(.55,-.32))/.012);
- g+=exp(-dot(q.xz-vec2(-.55,.84),q.xz-vec2(-.55,.84))/.012);g+=exp(-dot(q.xz-vec2(.55,.84),q.xz-vec2(.55,.84))/.012);
+ float g=lamp(q.xz,vec2(-.55,-.875))+lamp(q.xz,vec2(.55,-.32))+lamp(q.xz,vec2(-.55,.84))+lamp(q.xz,vec2(.55,.84));
  return c*light+vec3(6.,5.6,5.)*g*lampLevel;
 }
 `
@@ -108,7 +138,7 @@ function drops(list){
  geo.instanceCount=list.length
  const o=new T.Mesh(geo,dropMaterial);o.frustumCulled=false;o.visible=false;o.renderOrder=6
  o.onBeforeRender=renderer=>{const target=renderer.getRenderTarget();viewHeight.value=target?target.height:renderer.domElement.height}
- scene.add(o);return o
+ taps.add(o);return o
 }
 const fall=(height,v)=>(v+Math.sqrt(v*v+19.6*height))/9.8
 // A jet leaves the nozzle as an unbroken thread and falls apart into drops further down.
@@ -121,9 +151,10 @@ function splash(x,z,radius,n,y,power=1){return Array.from({length:n},()=>{
  return [[x+r*Math.sin(a),y,z+r*Math.cos(a)],[out*Math.sin(b),up,out*Math.cos(b)],up/4.9,.007,.0005+random()*.0005]
 })}
 // The wet film: it spreads from the place of impact and runs down the slope into the slot of the drain.
+// Once the water is off nothing hits the film any more: its upper edge follows the last water down into the slot.
 const filmShader={
  vertexShader:'varying vec3 at;void main(){vec4 p=modelMatrix*vec4(position,1.);at=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
- fragmentShader:`uniform float clock,amount,radius,widen,way,rain,flow;uniform vec3 hit;uniform vec2 sides;varying vec3 at;
+ fragmentShader:`uniform float clock,amount,gone,stopped,radius,widen,way,rain,flow,heading;uniform vec3 hit;uniform vec2 sides;varying vec3 at;
  ${roomGLSL}
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -132,12 +163,17 @@ const filmShader={
   float r=radius*(.35+.65*amount),wobble=(noise(q*9.+3.+clock*.05)-.5)*radius*.34+(noise(q*24.)-.5)*radius*.07;
   float d=q.y<0.?length(q)-r:abs(q.x)-r-widen*q.y;
   d=max(d,q.y-mix(r,way+.2,smoothstep(0.,.55,amount)));
+  // The tail leaves in tongues, a little faster in the middle of the stream.
+  float tongue=(noise(vec2(q.x/radius*3.1+5.,1.7))-.5)*.9+(noise(vec2(q.x/radius*8.,4.2))-.5)*.35;
+  if(gone>0.)d=max(d,mix(-1.6*radius,way+.7*radius,gone)+tongue*radius*smoothstep(0.,.25,gone)-q.y);
   return d+wobble;
  }
  float rings(vec2 q,float size,float shift){
   vec2 p=q/size+shift,i=floor(p),f=fract(p)-.5;float k=hash(i+shift),t=fract(clock*(1.5+k)+k*7.);
   i+=floor(clock*(1.5+k)+k*7.);vec2 c=(vec2(hash(i+1.7),hash(i+5.1))-.5)*.3;
-  float x=(length(f-c)-t*.34)/.055;return exp(-x*x)*(1.-t)*(1.-t);
+  float x=(length(f-c)-t*.34)/.055;
+  // Only a drop that fell before the water was turned off leaves a ring.
+  return exp(-x*x)*(1.-t)*(1.-t)*step(clock-t/(1.5+k),stopped);
  }
  float height(vec2 q){
   float d=shore(q),film=smoothstep(0.,-.010,d),l=length(q),down=clamp(q.y/way,0.,1.);
@@ -148,19 +184,19 @@ const filmShader={
   else{
    // Tap: a thin smooth disc around the jet, a standing ridge around it, waves behind the ridge.
    float edge=radius*.62*(1.+.045*sin(atan(q.x,q.y)*3.+clock*1.3)+.025*sin(atan(q.x,q.y)*7.-clock*2.9));
-   float inside=1.-smoothstep(edge-.003,edge+.003,l);
-   h=mix(h,.00035,inside)+.0011*exp(-pow((l-edge)/.0036,2.))+film*(1.-inside)*.00045*sin((l-edge)*420.-clock*26.)*exp(-(l-edge)*32.);
+   float jet=clock>stopped?exp((stopped-clock)*9.):1.,inside=(1.-smoothstep(edge-.003,edge+.003,l))*jet;
+   h=mix(h,.00035,inside)+jet*.0011*exp(-pow((l-edge)/.0036,2.))+jet*film*(1.-inside)*.00045*sin((l-edge)*420.-clock*26.)*exp(-(l-edge)*32.);
   }
   return h;
  }
  void main(){
-  vec2 q=vec2(at.x-hit.x,(at.z-hit.z)*sign(flow2()));
+  vec2 q=vec2(at.x-hit.x,(at.z-hit.z)*heading);
   if(at.x<sides.x||at.x>sides.y)discard;
   float d=shore(q);if(d>.004)discard;
   const float e=.0012;float h=height(q);
-  vec2 g=vec2(height(q+vec2(e,0.))-h,height(q+vec2(0.,e))-h)/e;g.y*=sign(flow2());
+  vec2 g=vec2(height(q+vec2(e,0.))-h,height(q+vec2(0.,e))-h)/e;g.y*=heading;
   vec3 n=normalize(vec3(-g.x,1.,-g.y)),v=normalize(cameraPosition-at),r=reflect(-v,n);r.y=abs(r.y);
-  float f=.045+.955*pow(1.-clamp(dot(n,v),0.,1.),4.),wet=smoothstep(.004,-.006,d)*smoothstep(0.,.12,amount);
+  float f=.045+.955*pow(1.-clamp(dot(n,v),0.,1.),4.),wet=smoothstep(.004,-.006,d)*smoothstep(0.,.12,amount)*(1.-smoothstep(.88,1.,gone));
   // Bubbles ride on the current.
   vec2 b=vec2(q.x,q.y-clock*flow*.9)/vec2(.043,.06),bi=floor(b);float br=hash(bi+31.),bubble=0.;
   if(br>.62){float R=.0009+.0014*hash(bi+4.);float l=length((fract(b)-.2-.6*vec2(hash(bi+2.),hash(bi+8.)))*vec2(.043,.06));bubble=smoothstep(.0007,.0,abs(l-R))*.5+smoothstep(R,0.,l)*.12;}
@@ -170,38 +206,38 @@ const filmShader={
   vec3 c=room(at,r)*f+vec3(.9,.88,.84)*light*(bubble*.5+.20*max(caustic,0.));
   float a=clamp(.15+.12*slope+.16*max(-caustic,0.)+f*.8+bubble*.4,0.,.9);
   gl_FragColor=vec4(c*wet,a*wet);
- }`.replaceAll('flow2()','heading').replace('uniform vec2 sides;','uniform vec2 sides;uniform float heading;')
+ }`
 }
 function wetFilm(corners,values){
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(corners.flat(),3));geo.setIndex([0,1,2,0,2,3])
- const uniforms={clock,light:waterLight,lampLevel,amount:{value:0}};for(const k in values)uniforms[k]={value:values[k]}
- const o=new T.Mesh(geo,new T.ShaderMaterial({...premultiplied,...filmShader,side:T.DoubleSide,uniforms}));o.visible=false;o.renderOrder=4;scene.add(o);return o
+ const uniforms={clock,light:waterLight,lampLevel,amount:{value:0},gone:{value:0},stopped:{value:1e6}};for(const k in values)uniforms[k]={value:values[k]}
+ const o=new T.Mesh(geo,new T.ShaderMaterial({...premultiplied,...filmShader,side:T.DoubleSide,uniforms}));o.visible=false;o.renderOrder=4;taps.add(o);return o
 }
 const water={},films={}
 {
- const slot=-1.3595,floorY=.0012,floorFilm=(x,z,radius,widen)=>wetFilm([[-.912,floorY,slot],[.086,floorY,slot],[.086,floorY,-.45],[-.912,floorY,-.45]],
-  {hit:new V(x,0,z),radius,widen,way:z-slot,rain:1,flow:.30,heading:-1,sides:new T.Vector2(-.912,.086)})
- const over=[],hand=[],hygienic=[],x=-.413,z=-.994
+ const slot=-1.3595,floorY=.0012,floorFilm=(x,z,radius,widen)=>wetFilm([[-.912,floorY,slot],[-.001,floorY,slot],[-.001,floorY,-.45],[-.912,floorY,-.45]],
+  {hit:new V(x,0,z),radius,widen,way:z-slot,rain:1,flow:.30,heading:-1,sides:new T.Vector2(-.912,-.001)})
+ const over=[],hand=[],hygienic=[],x=-.4565,z=-.994
  for(let j=0;j<7;j++)for(let i=0;i<Math.max(1,j*6);i++){
   const a=i*pi/3/Math.max(1,j)
   jet2drops(over,[x+.022*j*Math.sin(a),2.183,z+.022*j*Math.cos(a)],[spread(.03),-1.1,spread(.03)],fall(2.18,-1.1),7,.0011)
  }
  water.overhead=[drops([...over,...splash(x,z,.17,340,.003)])];films.overhead=floorFilm(x,z,.255,.20)
- const hx=.097-.369,hz=-1.534+.132+.0525+.014
+ const hx=.0535-.369,hz=-1.534+.132+.0525+.014
  for(let row=0;row<12;row++)for(let i=-2;i<=2;i++){
   const y=1.144-row*.0052,v=1.12
   jet2drops(hand,[hx+.0128*Math.sin(i*.27),y,hz],[Math.sin(i*.27)*.26,-.38-row*.012,v-row*.02],fall(y,-.40),6,.0007)
  }
  water.hand=[drops([...hand,...splash(hx,-.865,.10,200,.003)])];films.hand=floorFilm(hx,-.865,.17,.20)
  // The hand piece turns to the bowl, the lid opens, the spray ends inside the bowl.
- for(let k=0;k<26;k++){const a=k*2.4,r=.0022*Math.sqrt(k);jet2drops(hygienic,[.262+r*Math.cos(a),.852+r*Math.sin(a),-.472],[.80+spread(.05),.12,.36+spread(.05)],.30,4,.0006)}
+ for(let k=0;k<26;k++){const a=k*2.4,r=.0022*Math.sqrt(k);jet2drops(hygienic,[.2065+r*Math.cos(a),.852+r*Math.sin(a),-.472],[.80+spread(.05),.12,.36+spread(.05)],.30,4,.0006)}
  water.hygienic=[drops(hygienic)]
  // The basin slopes to the slot at the wall, the water runs back along it.
  const sx=0,sz=1.281,bottom=z=>.876+.0678*(1.44-z),top=1.0085,foot=bottom(sz)
  const profile=[];for(let i=0;i<=40;i++){const s=i/40*(top-foot),k=top-foot-s;profile.push(new T.Vector2(.0068*Math.pow(.25/(.25+19.6*s),.25)+.0045*Math.exp(-k/.0016),top-s))}
  const stream=new T.Mesh(new T.LatheGeometry(profile,32),new T.ShaderMaterial({...premultiplied,uniforms:{clock,light:waterLight,lampLevel},
   vertexShader:`uniform float clock;varying vec3 at,n;
-  void main(){float s=1.0085-position.y,k=smoothstep(.03,.12,s);vec3 o=normalize(vec3(normal.x,0.,normal.z)+1e-6);
+  void main(){float s=${top}-position.y,k=smoothstep(.03,.12,s);vec3 o=normalize(vec3(normal.x,0.,normal.z)+1e-6);
   float wave=sin(position.y*330.+clock*60.)*.6+sin(position.y*190.+clock*41.+o.x*2.)*.4;
   vec4 p=modelMatrix*vec4(position+o*wave*.00035*k,1.);p.x+=.0005*k*sin(clock*7.);
   at=p.xyz;n=normalize(normal+vec3(0.,wave*.22*k,0.));gl_Position=projectionMatrix*viewMatrix*p;}`,
@@ -212,39 +248,51 @@ const water={},films={}
   vec3 col=room(at,reflect(-v,N))*f*.8+vec3(1.,.98,.95)*light*shine;
   gl_FragColor=vec4(col,clamp(.05+dark+f*.6+shine*.55,0.,.95));}`
  }))
- stream.position.set(sx,0,sz);stream.visible=false;stream.renderOrder=5;scene.add(stream)
+ stream.position.set(sx,0,sz);stream.visible=false;stream.renderOrder=5;taps.add(stream)
  water.basin=[stream,drops(splash(sx,sz,.012,26,foot+.002,.45))]
  const up=.0009,near=.95,far=1.4445
  films.basin=wetFilm([[-.302,bottom(far)+up,far],[.302,bottom(far)+up,far],[.302,bottom(near)+up,near],[-.302,bottom(near)+up,near]],
   {hit:new V(sx,0,sz),radius:.056,widen:.42,way:far-sz,rain:0,flow:.24,heading:1,sides:new T.Vector2(-.302,.302)})
 }
 const flowing=new Set()
-// The film spreads in about a second and drains away slower.
+// The film spreads in about a second and runs off slower.
 function soak(id,dt){
- const film=films[id],now=film.material.uniforms.amount,target=Number(flowing.has(id))
- if(now.value===target)return
- now.value=target?Math.min(1,now.value+dt/1.3):Math.max(0,now.value-dt/2.6);film.visible=now.value>0;dirty=true
+ const film=films[id],{amount,gone}=film.material.uniforms
+ if(flowing.has(id)){
+  if(amount.value===1&&!gone.value)return
+  amount.value=Math.min(1,amount.value+dt/1.3);gone.value=Math.max(0,gone.value-dt/.6)
+ }else{
+  if(!amount.value)return
+  gone.value+=dt/2.8
+  if(gone.value>=1)amount.value=gone.value=0
+ }
+ film.visible=amount.value>0;dirty=true
 }
 function pour(id,on=!flowing.has(id)){
+ if(films[id]&&on!==flowing.has(id))films[id].material.uniforms.stopped.value=on?1e6:clock.value
  on?flowing.add(id):flowing.delete(id)
  for(const o of water[id])o.visible=on
- if(id==='hygienic')aimHygienic(on)
+ // Without a drain in the floor the spray only makes sense into the open bowl.
+ if(id==='hygienic'){mechanisms['hygienic-shower'].target=mechanisms.toilet.target=Number(on);mechanisms.toilet.closeAt=undefined}
  dirty=true
 }
-// Without a drain in the floor the spray only makes sense into the open bowl.
-function aimHygienic(on){
- mechanisms['hygienic-shower'].target=Number(on)
- mechanisms.toilet.target=Number(on);mechanisms.toilet.closeAt=undefined
+// The middle lever turns the water on and off, the left one sends it to the overhead or the hand shower.
+let showerMode='overhead'
+function shower(target){
+ if(target)showerMode=target
+ for(const id of ['overhead','hand'])pour(id,id===target)
+ mechanisms['shower-lever'].target=Number(Boolean(target));mechanisms['shower-mode'].target=Number(showerMode==='hand')
 }
-// One valve: the shower goes overhead, then to the hand shower, then off.
-function shower(target){for(const id of ['overhead','hand'])pour(id,id===target)}
+const showering=()=>flowing.has('overhead')||flowing.has('hand')
 
 const actions={
- door:()=>toggle('door'),'door-handle':()=>toggle('door'),
- 'wc-cabinet':()=>toggle('wc-cabinet'),'paper-holder':()=>toggle('paper-holder'),'vanity-shelf':()=>toggle('vanity-shelf'),
- washer:()=>toggle('washer'),dryer:()=>toggle('dryer'),
+ ...Object.fromEntries(['door','wc-cabinet','paper-holder','vanity-shelf','washer','dryer'].map(id=>[id,()=>toggle(id)])),
+ 'door-handle':()=>toggle('door'),
  toilet(){if(flowing.has('hygienic'))return pour('hygienic');toggle('toilet');if(mechanisms.toilet.target)mechanisms.toilet.closeAt=clock.value+4},
- 'shower-mixer':()=>shower(flowing.has('overhead')?'hand':flowing.has('hand')?null:'overhead'),
+ 'shower-mixer'({name}){
+  if(!name.startsWith('Переключатель'))return shower(showering()?null:showerMode)
+  showerMode=showerMode==='hand'?'overhead':'hand';shower(showering()?showerMode:null)
+ },
  'overhead-shower':()=>shower(flowing.has('overhead')?null:'overhead'),'hand-shower':()=>shower(flowing.has('hand')?null:'hand'),
  'hygienic-shower':()=>pour('hygienic'),'basin-faucet':()=>pour('basin'),
  switches:press,'vent-switch':press,'flush-plate':press,
@@ -275,14 +323,15 @@ function animate(dt){
   if(m.closeAt!==undefined&&clock.value>m.closeAt){m.target=0;m.closeAt=undefined}
   if(m.t===m.target)continue
   m.t=m.target>m.t?Math.min(1,m.t+dt/m.seconds):Math.max(0,m.t-dt/m.seconds)
-  m.apply(m.t*m.t*(3-2*m.t));dirty=true
+  m.apply(m.t*m.t*(3-2*m.t),m.target);showInsides();dirty=true
  }
  for(const id in films)soak(id,dt)
  if(flowing.size)dirty=true
 }
 window.lightState=()=>({lamps:lamps.map(l=>l.intensity),lens:lampGlass.color.getHex(),strip:led.color.getHex(),stripLevel:mode.value,lampGlow:lampLevel.value,sky:sky.intensity,environment:scene.environmentIntensity,bounce:stripLights.map(l=>l.intensity)})
-window.sceneState=()=>({open:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&!id.startsWith('key: ')),pressed:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&id.startsWith('key: ')).map(id=>id.slice(5)),moving:Object.values(mechanisms).some(m=>m.t!==m.target),water:[...flowing],xray})
+window.sceneState=()=>({open:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&!id.startsWith('key: ')),pressed:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&id.startsWith('key: ')).map(id=>id.slice(5)),moving:Object.values(mechanisms).some(m=>m.t!==m.target),water:[...flowing],systems:[...shownLayers]})
 window.settle=settle
+window.advance=animate // plays the scene by the given number of seconds
 // Turns the camera and counts the pixels that change when only the near plane moves: surfaces in one plane flicker, all others stay.
 window.flicker=(yawBy=0,pitchBy=0)=>{
  const gl=R.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,near=camera.near,from=camera.rotation.clone()

@@ -1,6 +1,6 @@
 # Технический проект
 
-Исходник: `references/drawings/technical-project.pdf`, обложка и 12 листов, М 1:45. Каждый лист сохранён отдельно как `references/drawings/sheet-NN-….png`. Квартира в Батуми. Размеры в мм.
+Исходник: `references/drawings/technical-project.pdf`, обложка и 12 листов, М 1:45. Каждый лист сохранён отдельно как `references/drawings/sheet-NN-….png`. Имя и телефон проектировщика закрашены, файлы без правок лежат у владельца в `.legacy/technical-project/`. Квартира в Батуми. Размеры в мм.
 
 ## Что главнее
 

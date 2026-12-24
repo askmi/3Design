@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Erding Pearl · Ванная</title>
 <link rel="stylesheet" href="scene.css">
-<div id="load">Загрузка интерьера…</div>
+<!--POSTER--><div id="load" role="status">Загрузка интерьера…</div>
 <header><div><small>ВАННАЯ &nbsp; / &nbsp; 3D</small><b>Erding Pearl</b></div>
 <div class="scene-tools">
  <button id="wood-toggle" popovertarget="wood-picker" aria-label="Выбрать МДФ" disabled>
@@ -8,7 +8,7 @@
  </button>
  <button id="holder-toggle" popovertarget="holder-picker" title="Гигиенический бокс: бумага и ёршик">WC-бокс<span aria-hidden="true">▾</span></button>
  <button id="light-toggle" popovertarget="light-picker">Свет<span aria-hidden="true">▾</span></button>
- <button id="xray-toggle" popovertarget="xray-picker">Рентген<span aria-hidden="true">▾</span></button>
+ <button id="systems-toggle" popovertarget="systems-picker" aria-pressed="false">Инженерка<span aria-hidden="true">▾</span></button>
  <button id="save">↓ GLB</button>
 </div></header>
 <section id="wood-picker" class="menu" popover aria-labelledby="wood-title">
@@ -17,27 +17,20 @@
  <p id="wood-status" role="status"></p>
 </section>
 <section id="holder-picker" class="menu" popover aria-label="Место WC-бокса">
- <button data-holder="toilet" aria-pressed="false">У унитаза<span class="wood-mark" aria-hidden="true">✓</span></button>
- <button data-holder="side" aria-pressed="true">У двери<span class="wood-mark" aria-hidden="true">✓</span></button>
+ <button data-holder="toilet" aria-pressed="false">У унитаза</button>
+ <button data-holder="side" aria-pressed="true">У двери</button>
 </section>
 <section id="light-picker" class="menu" popover aria-label="Свет">
- <button data-light="day" aria-pressed="true">День<span class="wood-mark" aria-hidden="true">✓</span></button>
- <button data-light="evening" aria-pressed="false">Вечер<span class="wood-mark" aria-hidden="true">✓</span></button>
+ <button data-light="day" aria-pressed="true">День</button>
+ <button data-light="evening" aria-pressed="false">Вечер</button>
 </section>
-<section id="xray-picker" class="menu" popover aria-label="Рентген">
- <button data-xray="off" aria-pressed="true">Выключен<span class="wood-mark" aria-hidden="true">✓</span></button>
- <button data-xray="all" aria-pressed="false">Вся инженерка<span class="wood-mark" aria-hidden="true">✓</span></button>
- <button data-xray="frame" aria-pressed="false">Каркас<span class="wood-mark" aria-hidden="true">✓</span></button>
- <button data-xray="water" aria-pressed="false">Вода и слив<span class="wood-mark" aria-hidden="true">✓</span></button>
- <button data-xray="power" aria-pressed="false">Электрика<span class="wood-mark" aria-hidden="true">✓</span></button>
+<section id="systems-picker" class="menu" popover="manual" aria-label="Инженерка">
+ <button data-system="frame" aria-pressed="false">Каркас</button>
+ <button data-system="water" aria-pressed="false">Вода и слив</button>
+ <button data-system="power" aria-pressed="false">Электрика</button>
+ <button data-system="vent" aria-pressed="false">Вентиляция</button>
 </section>
 <aside id="inspect" aria-live="polite" hidden></aside>
-<div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div>
-<footer><nav id="views"></nav><div id="legend" hidden><i style="--c:#ff6040">Горячая вода</i><i style="--c:#409cff">Холодная вода</i><i style="--c:#a4adb5">Слив</i><i style="--c:#ffc23d">Кабель</i><i style="--c:#ff8fc7">Водяной тёплый пол</i><i style="--c:#c3ced8">Каркас</i></div><div id="help">Нажмите на предмет, чтобы открыть или включить · Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо для приближения</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
-<script>
-window.onerror=(m)=>{document.querySelector('#load').textContent=m}
-const libs=/*LIB*/,imports={}
-for(const [k,v] of Object.entries(libs))imports[k]=URL.createObjectURL(new Blob([Uint8Array.from(atob(v),c=>c.charCodeAt(0))],{type:'text/javascript'}))
-const m=document.createElement('script');m.type='importmap';m.textContent=JSON.stringify({imports});document.head.append(m)
-</script>
-<script type="module">/*SCENE*/</script></html>
+<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><nav id="views"><!--VIEWS--></nav><div id="legend" hidden></div><div id="help">Нажмите на предмет, чтобы открыть или включить · Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо для приближения</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
+<script>onerror=m=>{const load=document.querySelector('#load');load.hidden=false;load.className='failed';load.textContent=m}</script>
+<!--SCENE--></html>

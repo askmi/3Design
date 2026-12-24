@@ -67,26 +67,8 @@ export async function syncMaterials(){
  for(const file of list(samples))if(!wanted.has(file))fs.rmSync(file)
  const missing=[...wanted].filter(([file])=>!fs.existsSync(file))
  if(missing.length){
-  const {chromium}=await import('playwright-core')
-  const browser=await chromium.launch({channel:'chrome'})
-  try{
-   const page=await browser.newPage()
-   for(const [file,item] of missing){
-    const type={'.png':'png','.webp':'webp'}[path.extname(item.path)]??'jpeg'
-    const image=await page.evaluate(async src=>{
-     const image=new Image();image.src=src;await image.decode()
-     const scale=Math.min(1,560/Math.max(image.width,image.height))
-     const canvas=document.createElement('canvas')
-     canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale)
-     const context=canvas.getContext('2d')
-     context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height)
-     context.imageSmoothingQuality='high'
-     context.drawImage(image,0,0,canvas.width,canvas.height)
-     return canvas.toDataURL('image/jpeg',.82)
-    },`data:image/${type};base64,`+fs.readFileSync(item.path,'base64'))
-    fs.writeFileSync(file,Buffer.from(image.split(',')[1],'base64'))
-   }
-  }finally{await browser.close()}
+  const {default:sharp}=await import('sharp')
+  for(const [file,item] of missing)await sharp(item.path).autoOrient().flatten({background:'#fff'}).resize({width:560,height:560,fit:'inside',withoutEnlargement:true}).jpeg({quality:82}).toFile(file)
  }
  fs.writeFileSync('materials.json','[\n'+items.map(item=>JSON.stringify(item)).join(',\n')+'\n]\n')
 }

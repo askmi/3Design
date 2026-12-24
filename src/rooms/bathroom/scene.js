@@ -1,20 +1,57 @@
 import * as T from 'three'
-import {RoundedBoxGeometry} from 'round'
-import {RoomEnvironment} from 'room'
-import {Reflector} from 'mirror'
-import {GLTFExporter} from 'glb'
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
+import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
+import {Callouts,css,drawn,flat,flowMark,halftone,inkOf,networks,paper,setSheet,shade,shell,sign,signImage,signNames,slopeMark} from './src/engineering.js'
+import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+// Addresses come from the build. Everything the first frame needs starts loading at once.
+const files=/*FILES*/ {},texture=url=>new T.TextureLoader().loadAsync(url)
+const loading=Promise.all([files.tile,files.board,files.washer,files.dryer].map(texture))
+const toiletData=fetch(files.toilet).then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+// Work the first frame does not show (inside of closed machines and cabinet) runs in idle time, a few milliseconds at a time.
+const work=[]
+function finish(){while(work.length)if(work[0].next().done)work.shift()}
+function workWhenIdle(){
+ const idle=window.requestIdleCallback??(run=>setTimeout(()=>run({timeRemaining:()=>8}),16))
+ idle(function run(time){
+  while(work.length&&time.timeRemaining()>3)if(work[0].next().done)work.shift()
+  if(work.length)return idle(run)
+  finish()
+  // One frame with the insides puts them on the graphics card before the first opening.
+  showInsides(true);R.render(scene,camera);showInsides();dirty=true;loadPhotos()
+ })
+}
 const $=s=>document.querySelector(s), V=T.Vector3, pi=Math.PI, R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}), scene=new T.Scene(), camera=new T.PerspectiveCamera(72,1,.014,30)
+// Reading shader logs costs about 100 ms at the start, only the checks need it.
+R.debug.checkShaderErrors=location.search==='?check'
 document.body.prepend(R.domElement)
+// The first three point lights are real sources. The rest stand for light bounced off the stone:
+// they have no lamp to be seen, so glaze and metal must not show a highlight from them.
+{
+ const chunk='lights_fragment_begin',loop=T.ShaderChunk[chunk],bounce=code=>`
+#if UNROLLED_LOOP_INDEX > 2
+ ${code}
+#endif
+`
+ const quiet=loop.replace('PointLight pointLight;','PointLight pointLight;vec3 sharp,sharpCoat;')
+  .replace(/(getPointLightInfo[^]*?)(RE_Direct\([^;]*;)/,(all,before,call)=>before
+   +bounce('sharp=reflectedLight.directSpecular;\n #ifdef USE_CLEARCOAT\n sharpCoat=clearcoatSpecularDirect;\n #endif')+call
+   +bounce('reflectedLight.directSpecular=sharp;\n #ifdef USE_CLEARCOAT\n clearcoatSpecularDirect=sharpCoat;\n #endif'))
+ if(!quiet.includes('=sharp;')||!quiet.includes('vec3 sharp'))throw new Error('three: не найден цикл точечных источников')
+ T.ShaderChunk[chunk]=quiet
+}
 R.toneMapping=T.ACESFilmicToneMapping
 R.toneMappingExposure=.89
 const roomBackground=new T.Color(0x39332f);scene.background=roomBackground
 const env=new T.PMREMGenerator(R).fromScene(new RoomEnvironment(),.04)
-scene.environment=env.texture;scene.environmentIntensity=.225
-const tileMap=await new T.TextureLoader().loadAsync('data:image/jpeg;base64,TILE_DATA')
+scene.environment=env.texture
+const [tileMap,board,...photoSet]=await loading
 function tex(t){t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.MirroredRepeatWrapping;t.anisotropy=8;return t}
+// A texture drawn by code; without draw it stays empty until idle work fills it.
+function painted(w,h,draw,props){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;draw?.(canvas.getContext('2d'),w,h);return Object.assign(new T.CanvasTexture(canvas),props)}
+const tiled={wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping}
 tex(tileMap)
 // One physical scale across doors, cabinet and vanity, including their sides.
-const board=await new T.TextureLoader().loadAsync('data:image/png;base64,DECOR_DATA')
 const originalWood={
  id:'woodeco',name:'Ambiente Noce Oak',code:'PS3143BW',manufacturer:'WOODECO',
  thumbnail:board.image.src
@@ -27,43 +64,39 @@ function oakMap(){
  ctx.drawImage(board.image,0,0)
  const source=ctx.getImageData(0,0,514,684).data
  const pixels=ctx.createImageData(atlasW,atlasH),dst=pixels.data
- // Project overlapping strips from the photographed board. The photograph
- // narrows towards its lower edge. Compensate before fitting the surface.
  const smooth=t=>t*t*(3-2*t)
- const mix=(a,b,t)=>a+(b-a)*t
- function sample(x,y,c){
-   const row=y%684, u=267+(x-267)*(1.09-.00026*row)-row*.012
-   const base=4*(row*514+Math.floor(u))
-   return mix(source[base+c],source[base+4+c],u%1)
- }
  const means=[0,0,0]
  for(let j=0;j<source.length;j+=4)for(let c=0;c<3;c++)means[c]+=source[j+c]/(514*684)
- for(let x=0;x<atlasW;x++){
-   const band=Math.floor(x/192),local=x%192,alpha=smooth(Math.min(1,local/45))
-   const origin=k=>64+((k*67+33)%124)
-   const u=origin(band)+local,prev=origin((band+7)%8)+192+local
-   for(let y=0;y<atlasH;y++){
-     const part=Math.floor(y/512),row=y%512,v=smooth(Math.min(1,row/104))
-     for(let c=0;c<3;c++){
-       const grain=(k,p)=>{
-         const at=q=>sample(p+((k*5+q*13)%27),row+(q===part?0:512)+(k*19+q*17)%62,c)
-         return row<104?mix(at((part+3)%4),at(part),v):at(part)
-       }
-       const cur=grain(band,u)
-       const value=local<45?mix(grain((band+7)%8,prev),cur,alpha):cur
-       const delta=value-means[c]
-       dst[4*(y*atlasW+x)+c]=means[c]+(delta<0?delta*.84:Math.min(11,delta*.48))
-     }
-     dst[4*(y*atlasW+x)+3]=255
+ // The photograph narrows towards its lower edge: straighten it once, then fit overlapping strips.
+ const flat=new Float64Array(514*684*3)
+ for(let row=0,at=0;row<684;row++)for(let x=0;x<514;x++){
+  const u=267+(x-267)*(1.09-.00026*row)-row*.012,left=Math.floor(u),t=u-left,base=4*(row*514+left)
+  for(let c=0;c<3;c++,at++)flat[at]=source[base+c]+(source[base+4+c]-source[base+c])*t
+ }
+ // Each of the 8 bands and 4 parts of the height takes its own cut of the photo.
+ const start=(band,x,part,row)=>3*((row+(band*19+part*17)%62)%684*514+64+(band*67+33)%124+x+(band*5+part*13)%27)
+ for(let y=0,to=0;y<atlasH;y++){
+  const part=Math.floor(y/512),row=y%512,v=smooth(Math.min(1,row/104))
+  for(let x=0;x<atlasW;x++,to+=4){
+   const band=Math.floor(x/192),local=x%192,last=(band+7)%8,alpha=smooth(Math.min(1,local/45))
+   const here=start(band,local,part,row),above=row<104?start(band,local,(part+3)%4,row+512):here
+   const side=local<45?start(last,192+local,part,row):here,sideAbove=local<45&&row<104?start(last,192+local,(part+3)%4,row+512):side
+   for(let c=0;c<3;c++){
+    let value=flat[above+c]+(flat[here+c]-flat[above+c])*v
+    if(local<45){const edge=flat[sideAbove+c]+(flat[side+c]-flat[sideAbove+c])*v;value=edge+(value-edge)*alpha}
+    const d=value-means[c]
+    dst[to+c]=means[c]+(d<0?d*.84:Math.min(11,d*.48))
    }
+   dst[to+3]=255
+  }
  }
  ctx.putImageData(pixels,0,0)
  const map=tex(new T.CanvasTexture(canvas));map.name='WOODECO PS3143BW'
- map.wrapS=map.wrapT=T.RepeatWrapping
+ map.wrapS=T.MirroredRepeatWrapping;map.wrapT=T.RepeatWrapping // the pair of cabinet doors is a little wider than the sample
  return map
 }
-const tall=oakMap(),wide=tall,short=tall
-const mode={value:1},lampLevel={value:1} // LED strips and ceiling lamps; the evening is strips only
+const oak=oakMap()
+const mode={value:0},lampLevel={value:0} // LED strips and ceiling lamps; the evening is strips only
 // Openings in the finish: the flush box in its wall and the drums of both machines (x, y, radius, front z).
 const holeMin={value:new V(9,9,9)},holeMax={value:new V(9,9,9)},drums={value:[new T.Vector4(9,9,0,9),new T.Vector4(9,9,0,9)]}
 function mat(color,roughness=.5,metalness=0,props={}){
@@ -77,41 +110,35 @@ function mat(color,roughness=.5,metalness=0,props={}){
  uniform vec4 drums[2];
  float sq(float a){return a*a;}
  float fade(float d,float r){return exp(-abs(d)/r);}
- float pool(vec2 p,vec2 sz){vec2 u=max(abs(p)-sz,0.);return exp(-dot(u,u));}
  `+s.fragmentShader.replace('#include <clipping_planes_fragment>',`
  if(all(greaterThan(roomPos,holeMin))&&all(lessThan(roomPos,holeMax)))discard;
  for(int i=0;i<2;i++)if(roomPos.z>drums[i].w&&roomPos.z<1.40&&distance(roomPos.xy,drums[i].xy)<drums[i].z)discard;`).replace('#include <opaque_fragment>',`
- vec3 p=roomPos;float x=p.x,y=p.y,z=p.z;
- float side=.913-abs(x), rear=min(1.45-z,abs(z+(x>.087?.600:1.402))), top=2.6-y;
+ float x=roomPos.x,y=roomPos.y,z=roomPos.z;
+ bool ground=y<.001; // the floor itself: its glow must not climb the walls as a strip
+ float side=.913-abs(x), rear=min(1.45-z,abs(z+(x>0.?.600:1.402))), top=2.6-y;
  // The ceiling floats off the towel-rail wall and the shower wall: light instead of a dark corner there.
- bool westWall=abs(x+.9133)<.0007 && z<1.30, showerWall=abs(z+1.4023)<.0007 && x<.0875, floating=westWall||showerWall, ceilingEdge=y>2.5995&&x<.0875&&z<1.2999;
+ bool westWall=abs(x+.9133)<.0007 && z<1.30, showerWall=abs(z+1.4023)<.0007 && x<.0005, floating=westWall||showerWall, ceilingEdge=y>2.5995&&x<.0005&&z<1.2999;
+ if(ground&&x<0.&&z>-.6)rear=min(rear,length(vec2(x,z+.6))); // the shade of the WC unit turns round its corner
  if(ceilingEdge){side=.913-x;rear=1.45-z;}
  float ao=1.-.36*fade(y,.08)-(floating?0.:.21*fade(top,.11))-.21*fade(side,.085)-.18*fade(rear,.09);
- if(y<.02){ao*=1.-.77*fade(max(.80-z,0.),.075)*smoothstep(.25,.37,abs(x));ao*=1.-.58*exp(-sq((x-.512)/.242)-sq((z+.35)/.34));}
+ if(ground){ao*=1.-.77*fade(max(.80-z,0.),.075)*smoothstep(.25,.37,abs(x));ao*=1.-.58*exp(-sq((x-.4565)/.242)-sq((z+.35)/.34));}
  if(z>.85 && y<.30)ao*=1.-(.59-.46*fade(z-.85,.29))*(1.-smoothstep(.306,.35,abs(x)));
- bool niche=(z< -1.401 && x<.084 && x>-.622)||(z<-.6001 && x>.1186 && x<.8985);
- if(z<-.58 && x>.087)ao*=1.-.33*exp(-sq((x-.512)/.23)-sq((y-.31)/.21));
+ bool niche=(z< -1.401 && x<-.003 && x>-.622)||(z<-.6001 && x>.0316 && x<.8985);
+ if(z<-.58 && x>0.)ao*=1.-.33*exp(-sq((x-.4565)/.23)-sq((y-.31)/.21));
  if(z>1.25 && y>1.1165)ao*=1.-.18*fade(abs(x)-.619,.032)*smoothstep(1.26,1.315,z);
  if(niche)ao*=1.-.34*smoothstep(1.08,1.11,y)*(1.-smoothstep(1.37,1.39,y));
- if(z<-.5999 && x<.09)ao*=1.-.20*fade(x-.087,.09)-.15*fade(1.402+z,.06);
- if(abs(x-.087)<.0003 && z<-.599)ao*=.86-.25*smoothstep(.6,1.403,-z);
- if(z< -1.399 && x<.085)ao*=1.-.29*fade(x-.085,.083);
+ if(z<-.5999 && x<.003)ao*=1.-.20*fade(x,.09)-.15*fade(1.402+z,.06);
+ if(abs(x)<.0003 && z<-.599)ao*=.86-.25*smoothstep(.6,1.403,-z);
+ if(z< -1.399 && x<-.002)ao*=1.-.29*fade(x+.002,.083);
  if(abs(x)>.91)ao*=1.-.23*fade(z+.60,.14)*(x<0.?lampLevel:1.)-.19*fade(z-1.447,.12);
-
-
-
-
-
-
-
- if(y<.03)ao*=1.-.53*exp(-sq((x-.512)/.20)-sq((z+.40)/.26));
+ if(ground)ao*=1.-.53*exp(-sq((x-.4565)/.20)-sq((z+.40)/.26));
  if(z>.74 && z<.90 && y<.852 && abs(x)<.908)ao*=1.-.61*fade(y-.852,.038);
  if(z>1.24 && y>1.12 && abs(x)<.613)ao*=1.-.22*fade(y-1.12,.085)*smoothstep(1.26,1.45,z);
- if(z< -1.23 && y>.7 && y<1.07)ao*=1.-.34*exp(-sq((x+.513)/.051)-sq((y-.914)/.067))-.34*exp(-sq((x+.372)/.051)-sq((y-.914)/.067));
+ if(z< -1.23 && y>.7 && y<1.07)ao*=1.-.34*exp(-sq((x+.5565)/.051)-sq((y-.914)/.067))-.34*exp(-sq((x+.4155)/.051)-sq((y-.914)/.067));
  if(z>1.3 && abs(x)>.624 && y>1.1165)ao*=1.-.26*smoothstep(1.30,1.43,z);
  if(z>1.2 && y>.78 && y<1.115)ao*=1.-.25*fade(y-.92,.038)*smoothstep(1.24,1.45,z);
- if(y<.011)ao*=1.-.32*fade(z+.6,.051)*smoothstep(.0,.06,x);
- if(x<-.91)ao*=1.-.41*exp(-sq((z-.025)/.19)-pow(abs(y-1.224)/.77,10.));
+ if(ground)ao*=1.-.32*fade(z+.6,.051)*smoothstep(-.03,.03,x);
+ if(x<-.91)ao*=1.-.41*exp(-sq((z-.018)/.15)-pow(abs(y-1.416)/.62,10.));
  float gl=0.;
  if(z>1.2995 && y>2.6005 && abs(x)<.6135)gl+=1.2*fade(2.72-y,.10);
  if(z>1.30 && y>1.1165 && y<2.6005 && abs(x)>.6125 && abs(x)<.6135)gl+=1.05*fade(2.72-y,.42);
@@ -119,34 +146,40 @@ function mat(color,roughness=.5,metalness=0,props={}){
  if(z>1.3005 && abs(x)>.624 && y>1.1165){float h=mod(2.608-y,.4941666667);gl+=fade(h,.155)*smoothstep(1.30,1.365,z);}
  float cove=y>2.6?2.1:1.15*fade(2.6-y,.075)+.62*fade(2.6-y,.42);
  if(westWall||showerWall)gl+=cove;
- else if(y>2.6005&&x<.0871&&z<1.2995&&(x<-.86||z<-1.35))gl+=1.3;
- if(abs(x-.087)<.0006&&z<-.6)gl+=.75*fade(z+1.402,.13)*fade(2.6-y,.34);
+ else if(y>2.6005&&x<.0001&&z<1.2995&&(x<-.86||z<-1.35))gl+=1.3;
+ if(abs(x)<.0006&&z<-.6)gl+=.75*fade(z+1.402,.13)*fade(2.6-y,.34);
  if(z>.62&&y<.2975&&abs(x)<.44){float under=exp(-sq((z-.94)/.17))*exp(-sq(max(abs(x)-.27,0.)/.07));
-  gl+=y<.02?.85*under:abs(x)>.29&&abs(x)<.325&&z>.862?.55*exp(-sq((z-.94)/.17))*fade(.30-y,.16):0.;}
+  gl+=ground?.85*under:abs(x)>.29&&abs(x)<.325&&z>.862?.55*exp(-sq((z-.94)/.17))*fade(.30-y,.16):0.;}
  float lampGlow=0.;
  if(abs(x)>.91)lampGlow+=.46*fade(top,.53)*(fade(z-.82,.38)+fade(z+.85,.38));
- if(y<.02)lampGlow+=.09*fade(abs(z)-.96,.6);
+ if(ground)lampGlow+=.09*fade(abs(z)-.96,.6);
  outgoingLight=outgoingLight*clamp(ao,.22,1.)+diffuseColor.rgb*vec3(1.,.46,.15)*(gl*ledLevel+lampGlow*lampLevel)*1.5;
  #include <opaque_fragment>`)
  };return m}
-const woods=[]
 // Wood keeps its catalogue colour by day. In the evening it dims with the room and picks up the strips next to it.
+// Wood goes to the screen as it is on the sample photo, past the tone curve. The mirror passes everything through that curve,
+// so its picture gets the wood with the curve undone: otherwise the reflected doors are much darker than the real ones.
+const inMirror={value:0},undoCurve=`vec3 undoCurve(vec3 c){
+ const mat3 from=mat3(vec3(.59719,.07600,.02840),vec3(.35458,.90834,.13383),vec3(.04823,.01566,.83777)),to=mat3(vec3(1.60475,-.10208,-.00327),vec3(-.53108,1.10813,-.07276),vec3(-.07367,-.00605,1.07602));
+ vec3 y=clamp(inverse(to)*c,0.,.98),a=1.-.983729*y,b=.0245786-.4329510*y,d=.000090537+.238081*y;
+ return max(inverse(from)*((sqrt(b*b+4.*a*d)-b)/(2.*a)),0.)*${(.6/R.toneMappingExposure).toFixed(5)};
+}`
 function dimWood(s){
- Object.assign(s.uniforms,{lampLevel})
+ Object.assign(s.uniforms,{lampLevel,inMirror})
  s.vertexShader='varying vec3 roomPos;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nroomPos=(modelMatrix*vec4(transformed,1.)).xyz;')
- s.fragmentShader='varying vec3 roomPos;uniform float lampLevel;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='varying vec3 roomPos;uniform float lampLevel,inMirror;\n'+undoCurve+s.fragmentShader.replace('#include <opaque_fragment>',`
  float near=.30*exp(-abs(roomPos.z-1.3)/.55)+.12*exp(-max(roomPos.x+.9,0.)/.7)*smoothstep(.8,2.4,roomPos.y);
  outgoingLight*=mix(vec3(1.,.86,.70)*(.34+near),vec3(1.),lampLevel);
+ if(inMirror>.5)outgoingLight=undoCurve(outgoingLight);
  #include <opaque_fragment>`)
 }
-function wood(map){
- const material=new T.MeshBasicMaterial({map,color:0xd0cecc,toneMapped:false});material.onBeforeCompile=dimWood
- material.name=map.name
- woods.push(material)
+function wood(name){
+ const material=new T.MeshBasicMaterial({map:oak,color:0xd0cecc,toneMapped:false});material.onBeforeCompile=dimWood
+ material.name=name
  return material
 }
-const stone=mat(0xffffff,.43,0,{map:tileMap,bumpMap:tileMap,bumpScale:.0015}),noce=wood(wide),doorNoce=wood(tall),shelfNoce=wood(short),black=mat(0x191817,.34,.37),jet=mat(0x111111,.22,.15),chrome=mat(0xeeeeee,.175,.96,{envMapIntensity:2.5}),dark=mat(0x302923,.65),grout=mat(0xb4a799),white=mat(0xfffaf2),metal=mat(0x8a8179,.34,.65),glass=mat(0x151519,.105,.48,{envMapIntensity:1.6}),amber=mat(0x38231a,.21,.18),mix=mat(0x59524a),led=new T.MeshBasicMaterial({color:0xffe4b4,toneMapped:false}),lampGlass=led.clone()
-shelfNoce.name='WOODECO PS3143BW • полка';noce.name='WOODECO PS3143BW • образец • фасады';doorNoce.name='WOODECO PS3143BW • образец • дверь'
+const stone=mat(0xffffff,.43,0,{map:tileMap,bumpMap:tileMap,bumpScale:.0015}),noce=wood('WOODECO PS3143BW • образец • фасады'),doorNoce=wood('WOODECO PS3143BW • образец • дверь'),shelfNoce=wood('WOODECO PS3143BW • полка'),black=mat(0x191817,.34,.37),jet=mat(0x111111,.22,.15),chrome=mat(0xeeeeee,.175,.96,{envMapIntensity:2.5}),dark=mat(0x302923,.65),grout=mat(0xb4a799),white=mat(0xfffaf2),amber=mat(0x38231a,.21,.18),mix=mat(0x59524a),led=new T.MeshBasicMaterial({color:0xffe4b4,toneMapped:false}),lampGlass=led.clone()
+const woods=[noce,doorNoce,shelfNoce]
 const model=new T.Group();scene.add(model)
 let g=model
 // Every visible mesh belongs to an entry of objects.json.
@@ -168,7 +201,7 @@ function box(x,y,z,w,h,d,m=stone,r=0){
    const px=a.position.getX(i)*sx,py=a.position.getY(i),pz=a.position.getZ(i)*sz
    const side=Math.abs(a.normal.getX(i))>.7,cap=Math.abs(a.normal.getY(i))>.7
    const dx=side?Math.sign(a.normal.getX(i))*pz:px,dy=cap?pz:py
-   const xx=dx+(cabinet&&!side?x-.51:0), yy=dy+(cabinet?y-1.995:0)
+   const xx=dx+(cabinet&&!side?x-.4665:0), yy=dy+(cabinet?y-1.995:0)
    a.uv.setXY(i,.5+xx*density/atlasW,(door?.5:vanity?.19:.73)+yy*density/atlasH)
   }
  }
@@ -177,7 +210,10 @@ function rod(x,y,z,r,h,m=black,axis='y',rt=r){let o=mesh(new T.CylinderGeometry(
 function pipe(points,r,m=black,segments=48){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new V(...p))),segments,r,14,false),m,0,0,0)}
 // Moving things: t runs 0..1 towards target, apply(eased t) poses them.
 const mechanisms={}
-function mechanism(id,apply,seconds=.9){mechanisms[id]={t:0,target:0,apply,seconds}}
+function mechanism(id,apply,seconds=.9,inside){mechanisms[id]={t:0,target:0,apply,seconds,inside}}
+// What stands behind a closed door is not drawn. The parts from this index on move into one group.
+function behind(parent,from){const o=new T.Group();o.add(...parent.children.slice(from));o.visible=false;parent.add(o);return o}
+function showInsides(all=shownLayers.size>0||planView){for(const {inside,t} of Object.values(mechanisms))if(inside)inside.visible=all||t>0}
 function hinge(x,y,z,meshes){
  const o=new T.Group();o.position.set(x,y,z);meshes[0].parent.add(o)
  for(const mesh of meshes){mesh.position.sub(o.position);o.add(mesh)}
@@ -196,16 +232,16 @@ const gun=mat(0x776f68,.36,.67,{envMapIntensity:1.65});gun.name='DeRicci • Dar
 const gap=.045,westEdge=-.913+gap,showerEdge=-1.402+gap
 box((westEdge+.94)/2,2.635,(1.3+showerEdge)/2,.94-westEdge,.07,1.3-showerEdge,white).name='Парящий потолок'
 {
- const west=[westEdge+.005,(1.2995+showerEdge)/2,.010,1.2995-showerEdge],shower=[(.087+westEdge)/2+.005,showerEdge+.005,.087-westEdge-.010,.010]
+ const west=[westEdge+.005,(1.2995+showerEdge)/2,.010,1.2995-showerEdge],shower=[westEdge/2+.005,showerEdge+.005,-westEdge-.010,.010]
  for(const [x,z,w,d] of [west,shower])box(x,2.6875,z,w,.035,d,white).name='Парящий профиль'
  // The tile runs on up into the gap, half a millimetre behind the wall face and overlapping it, so the seam has no pinholes.
  const kept=idx // the slab pattern follows the order of creation, so the new pieces must not shift the others
- box(-.9185,2.6475,(1.2995-1.402)/2,.010,.115,1.2995+1.402,stone);box((.087-.913)/2,2.6475,-1.4075,1,.115,.010,stone)
+ box(-.9185,2.6475,(1.2995-1.402)/2,.010,.115,1.2995+1.402,stone);box(-.4565,2.6475,-1.4075,.913,.115,.010,stone)
  idx=kept
- box((-.94+westEdge+.012)/2,2.710,(1.2995-1.42)/2,.94+westEdge+.012,.010,1.2995+1.42,white);box((westEdge+.012+.10)/2,2.710,-1.379,.10-westEdge-.012,.010,.082,white)
- box(.0925,2.6525,-1.3795,.011,.105,.045,white)
+ box((-.94+westEdge+.012)/2,2.710,(1.2995-1.42)/2,.94+westEdge+.012,.010,1.2995+1.42,white);box((westEdge+.025)/2,2.710,-1.379,.001-westEdge,.010,.082,white)
+ box(.0055,2.6525,-1.3795,.011,.105,.045,white)
  box(westEdge-.004,2.657,(1.294+showerEdge)/2,.007,.009,1.294-showerEdge,led).name='Парящий профиль • подсветка стены с полотенцесушителем'
- box((.080+westEdge)/2,2.657,showerEdge-.004,.080-westEdge,.009,.007,led).name='Парящий профиль • подсветка стены душа'
+ box((westEdge-.007)/2,2.657,showerEdge-.004,-.007-westEdge,.009,.007,led).name='Парящий профиль • подсветка стены душа'
 }
 for(const side of [-1,1])box(side*.7765,2.66,1.387,.327,.12,.174,white)
 box(0,2.6608,1.29,1.226,.1184,.02,white).name='Край ниши над зеркалом'
@@ -216,51 +252,51 @@ box(0,2.612,1.312,1.212,.008,.012,led).name='Скрытая подсветка �
 for(let x of [-.55,.55])for(let z of [x<0?-.875:-.32,.84])as('ceiling-light',()=>{rod(x,2.595,z,.057,.01,white);rod(x,2.588,z,.043,.005,lampGlass)})
 part='floor-tile'
 group('Пол • Erding Pearl')
-box(0,-.036,.425,1.826,.04,2.05,grout);box(-.413,-.036,-1.001,1,.04,.802,grout)
-for(let i=0;i<2;i++)for(let j=0;j<5;j++){
- const end=1.45-.5704*j,start=Math.max(i===1?-.6:-1.357,end-.5704)
- if(end>start)box((i-.5)*.913,-.011,(start+end)/2,.9115,.022,end-start-.0015)
+box(0,-.036,.425,1.826,.04,2.05,grout);box(-.4565,-.036,-1.001,.913,.04,.802,grout)
+// Tiles 1200 × 600 (owner): the long side runs from the towel-rail wall to the door, whole tiles start at the shower drain.
+// One lengthwise joint, 287 mm to the right of the middle: the shower is 913 wide, so there is no joint in it beside the wall.
+{
+ const kept=idx,joint=-.913+1.2,line=.0015
+ for(const [x0,x1] of [[-.913,joint],[joint,.913]])for(let from=-1.357;from<1.45;from+=.6){
+  // Beside the shower the floor ends under the WC unit.
+  const shower=from<-1.3,right=shower?Math.min(x1,0):x1,to=Math.min(1.45,from+.6),start=x0<0?from:Math.max(from,-.62)
+  if(right>x0&&to>start)box((x0+right)/2,-.011,(start+to)/2,right-x0-line,.022,to-start-line).name='Плитка пола'
+ }
+ idx=kept+10 // the slab pattern of everything below follows the order of creation
 }
-box(.0435,-.011,-.9785,.0855,.022,.7555)
 part='wall-tile'
-box(.501,1.3,-.869,.824,2.6,.038,stone)
+box(.4575,1.3,-.869,.911,2.6,.038,stone)
 box(.905,1.2385,-.676,.012,.300,.159,stone)
 group('Боковая стена душа и колонна ≈290 мм')
-box(.1355,1.3,-1.279,.093,2.6,.782)
-as('wc-cabinet',()=>box(.0925,1.994,-.738,.007,1.208,.220,noce))
-box(.088,1.3,-1.0014,.002,2.6,.8012,stone).name='Торец инсталляции • перепад 802 мм'
-box(.103,1.24,-.672,.030,.300,.144,stone,.0009).name='Перегородка между нишами • 30 мм'
+box(.0485,1.3,-1.279,.093,2.6,.782)
+as('wc-cabinet',()=>box(.0055,1.994,-.738,.007,1.208,.220,noce))
+box(.001,1.3,-1.0014,.002,2.6,.8012,stone).name='Торец инсталляции • перепад 802 мм'
+box(.016,1.24,-.672,.030,.300,.144,stone,.0009).name='Перегородка между нишами • 30 мм'
 box(-.768,1.3,-1.536,.290,2.6,.268)
-group('Душ • 1000 мм',.097,0,-1.534)
-box(-.365,1.3,-.068,.710,2.6,.136)
-box(-.365,.545,.065,.710,1.09,.134);box(-.365,1.995,.065,.71,1.21,.134)
-box(-.365,1.384,.11,.697,.009,.012,led)
+// Origin of the fittings. The wall with the niche runs from the column to the WC unit.
+group('Душ • 913 мм',.0535,0,-1.534)
+box(-.365,1.3,-.068,.623,2.6,.136)
+box(-.365,.545,.065,.623,1.09,.134);box(-.365,1.995,.065,.623,1.21,.134)
+box(-.365,1.384,.11,.610,.009,.012,led)
 part='shower-drain'
-// Full 1000 mm between the two returns. Grate level is flush with tile.
-box(-.510,-.008,.1545,1,.014,.045,black).name='Пристенный трап • 1000 × 45 мм'
-box(-.510,-.0035,.155, .994,.007,.031,stone,.0008).name='Вставка трапа • Erding Pearl'
+// The full width between the two returns. Grate level is flush with tile.
+box(-.510,-.008,.1545,.913,.014,.045,black).name='Пристенный трап • 913 × 45 мм'
+box(-.510,-.0035,.155, .907,.007,.031,stone,.0008).name='Вставка трапа • Erding Pearl'
 const startShower=g.children.length
-
-
-
-
-
-
-
-
-
 part='overhead-shower'
 rod(-.51,2.295,.14,.045,.018,black,'z');pipe([[-.51,2.295,.14],[-.51,2.295,.475],[-.51,2.28,.526],[-.51,2.21,.54]],.011)
 rod(-.51,2.202,.54,.164,.018);rod(-.51,2.19,.54,.151,.008,mix)
 for(let j=1;j<7;j++)for(let i=0;i<j*6;i++)rod(-.51+.022*j*Math.sin(i*pi/3/j),2.185,.54+.022*j*Math.cos(i*pi/3/j),.0022,.003)
 // DeRicci DE-530: 70 mm plates, 42 mm knobs, 100 mm pitch. Other sizes are scaled from the maker's drawing and photo.
 const showerPitch=.1,centerControl=-.469,showerY=.946,showerZ=.132
-function showerKnob(x,lever){
- rod(x,showerY,showerZ+.00225,.035,.0045,black,'z');rod(x,showerY,showerZ+.0205,.021,.032,black,'z')
- rod(x,showerY-.020-lever/2,showerZ+.0262,.004,lever)
+function showerKnob(x,length,name,turn,id){
+ const parts=[rod(x,showerY,showerZ+.00225,.035,.0045,black,'z'),rod(x,showerY,showerZ+.0205,.021,.032,black,'z'),rod(x,showerY-.020-length/2,showerZ+.0262,.004,length)]
+ for(const o of parts)o.name=name
+ const lever=hinge(x,showerY,0,[parts[2]]);mechanism(id,t=>{lever.rotation.z=turn*t},.3)
 }
 part='shower-mixer'
-showerKnob(centerControl-showerPitch,.050);showerKnob(centerControl,.021)
+// Owner: the mixer with the long lever is in the middle, the switch between the overhead and the hand shower is on the left.
+showerKnob(centerControl-showerPitch,.021,'Переключатель • верхний или ручной душ',-pi/2,'shower-mode');showerKnob(centerControl,.050,'Смеситель • вода и температура',pi/4,'shower-lever')
 part='hand-shower'
 {
  const x=centerControl+showerPitch,y=showerY,z=showerZ,axis=z+.0525,bottom=y+.012,top=bottom+.208
@@ -275,23 +311,23 @@ part='hand-shower'
  }
  pipe([[x,bottom-.018,axis],[x+.004,y-.07,axis+.002],[x+.036,y-.32,z+.056],[x+.042,y-.50,z+.055],[x+.030,y-.565,z+.051],[x,y-.59,z+.046],[x-.030,y-.565,z+.040],[x-.042,y-.50,z+.036],[x-.036,y-.32,z+.031],[x-.004,y-.09,z+.031],[x,y-.034,z+.031]],.0068,black,140).name='Ручной душ • шланг'
 }
-for(let o of g.children.slice(startShower))o.material=gun
+for(let o of g.children.slice(startShower))o.traverse(o=>{if(o.isMesh)o.material=gun})
 part='wall-tile'
-group('Инсталляция и шкаф • фасад 826 мм',-.01,0,-.91)
-box(.511,.545,.185,.824,1.09,.25);box(.511,1.239,.113,.824,.298,.106)
+group('Инсталляция и шкаф • фасад 913 мм',-.01,0,-.91)
+box(.4675,.545,.185,.911,1.09,.25);box(.4675,1.239,.113,.911,.298,.106)
 part='wc-cabinet'
-box(.511,2.598,.17,.7955,.004,.22,dark);box(.511,1.393,.17,.7955,.006,.22,dark)
-for(const [x,w] of [[.1095,.007],[.916,.014]])box(x,1.994,.17,w,1.208,.22,dark)
+box(.4675,2.598,.17,.8825,.004,.22,dark);box(.4675,1.393,.17,.8825,.006,.22,dark)
+for(const [x,w] of [[.0225,.007],[.916,.014]])box(x,1.994,.17,w,1.208,.22,dark)
 {
- const [left,right]=[.3035,.7165].map(x=>box(x,1.995,.295,.410,1.202,.03,noce,.0015))
+ const [left,right]=[.23825,.69475].map(x=>box(x,1.995,.295,.4535,1.202,.03,noce,.0015))
  left.name=right.name='PS3143BW • фасад до угла'
- const a=hinge(.0985,0,.310,[left,box(.51,1.995,.295,.003,1.202,.029,black)]),b=hinge(.9215,0,.310,[right])
+ const a=hinge(.0115,0,.310,[left,box(.4665,1.995,.295,.003,1.202,.029,black)]),b=hinge(.9215,0,.310,[right])
  mechanism('wc-cabinet',t=>{a.rotation.y=-1.75*t;b.rotation.y=1.52*t})
 }
-box(.518,1.382,.27,.774,.008,.011,led)
+box(.4665,1.382,.27,.861,.008,.011,led)
 part='flush-plate'
-box(.522,.95,.309,.233,.112,.006,mix).name='Кнопка смыва • ось GSI'
-for(const [x,w,name] of [[.481,.145,'Большой смыв'],[.596,.079,'Малый смыв']]){
+box(.4665,.95,.309,.233,.112,.006,mix).name='Кнопка смыва • ось GSI'
+for(const [x,w,name] of [[.4255,.145,'Большой смыв'],[.5405,.079,'Малый смыв']]){
  const button=box(x,.95,.3142,w,.106,.007,stone,.0008),out=button.position.z;button.name=name
  button.userData.key='key: '+name;button.userData.springs=true
  mechanism(button.userData.key,t=>{button.position.z=out-.0050*t},.10)
@@ -311,22 +347,26 @@ function hygienicShower(x,y,z,h){
  box(x,y+.083,z+.060,.013,.068,.008,black,.002).rotation.x=-.13
  const swivel=hinge(x,0,z+.076,hand);mechanism('hygienic-shower',t=>{swivel.rotation.y=1.15*t},.45)
 }
-hygienicShower(.240,.728,.31,.157)
+hygienicShower(.1845,.728,.31,.157)
 // Factory geometry of the Pura 50, with the Ardesia colour from GSI's material selector.
 const ardesia=mat(0x3c3c3b,.42,.035),seat=mat(0x373736,.39,.04)
 ardesia.name='GSI • Ardesia Matt 881626';seat.name='Pura • Ardesia'
-const wcBytes=Uint8Array.from(atob('PURA_DATA'),c=>c.charCodeAt(0))
-const wcBuf=await new Response(new Blob([wcBytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+const [wcBuf]=await Promise.all([toiletData,MeshoptDecoder.ready]),wcView=new DataView(wcBuf)
 part='toilet'
-group('GSI Pura 881626 • 500 × 360 мм',.512,.40,-.60)
-const wcMeshes=[]
-for(let i=0;i<wcBuf.byteLength;){
- const [id,n,k]=new Uint32Array(wcBuf,i,3);i+=12
+group('GSI Pura 881626 • 500 × 360 мм',.4565,.40,-.60)
+const wcMeshes=[],wcLooks=[chrome,seat,jet,ardesia,mat(0x242424,.14,.06)],wcNames=['Петли','Сиденье и крышка','Буфер','Чаша Pura','Глазурь']
+for(let i=4,left=wcView.getUint32(0,true);left--;){
+ const [id,n,k,vertexBytes,indexBytes]=[0,4,8,12,16].map(at=>wcView.getUint32(i+at,true)),[x,y,z,scale]=[20,24,28,32].map(at=>wcView.getFloat32(i+at,true));i+=36
+ const packed=new Uint8Array(n*12),index=new Uint8Array(k*4)
+ MeshoptDecoder.decodeVertexBuffer(packed,n,12,new Uint8Array(wcBuf,i,vertexBytes));i+=vertexBytes
+ MeshoptDecoder.decodeIndexBuffer(index,k,4,new Uint8Array(wcBuf,i,indexBytes));i+=indexBytes
+ const p=new Uint16Array(packed.buffer),q=new Int16Array(packed.buffer),position=new Float32Array(3*n),normal=new Float32Array(3*n),from=[x,y,z]
+ for(let v=0;v<n;v++)for(let c=0;c<3;c++){position[3*v+c]=p[6*v+c]*scale+from[c];normal[3*v+c]=q[6*v+3+c]/32767}
  const geo=new T.BufferGeometry()
- for(const name of ['position','normal']){geo.setAttribute(name,new T.BufferAttribute(new Float32Array(wcBuf,i,3*n),3));i+=12*n}
- geo.setIndex(new T.BufferAttribute(new Uint32Array(wcBuf,i,k),1));i+=4*k
- wcMeshes.push(mesh(geo,[chrome,seat,jet,ardesia,mat(0x242424,.14,.06)][id],0,0,0))
- wcMeshes.at(-1).name=['Петли','Сиденье и крышка','Буфер','Чаша Pura','Глазурь'][id]
+ geo.setAttribute('position',new T.BufferAttribute(position,3));geo.setAttribute('normal',new T.BufferAttribute(normal,3))
+ geo.setIndex(new T.BufferAttribute(new Uint32Array(index.buffer),1))
+ wcMeshes.push(mesh(geo,wcLooks[id],0,0,0))
+ wcMeshes.at(-1).name=wcNames[id]
 }
 {
  const lid=hinge(0,.024,.063,[wcMeshes[1],wcMeshes[2]]);wcMeshes[1].name='Крышка'
@@ -344,13 +384,17 @@ for(const y of [.191,.6175,.749])box(0,y,.0008,.151,.002,.0024,black)
  box(0,.470,-deep,.149,.553,.0015,steel)
  rod(0,.684,-.050,.045,.095,paper,'x').name='Рулон';rod(0,.684,-.050,.018,.097,plain(0xb9a88f),'x');rod(0,.684,-.050,.007,.146,plain(0x191817,.35,.4),'x')
  const ink=plain(0x191817,.4,.3)
- rod(0,.252,-.050,.036,.115,ink).name='Стакан ёршика';rod(0,.420,-.050,.006,.24,ink);rod(0,.548,-.050,.0095,.05,ink)
- const lower=hinge(0,.192,.002,[box(0,.404,.002,.151,.424,.003,stone,.0014)])
+ // The brush hangs on the door and swings out with it, its handle ends at the free edge of the door.
+ const axis=-.041,brush=[box(0,.404,.002,.151,.424,.003,stone,.0014),
+  rod(0,.254,axis,.036,.112,ink),rod(0,.3115,axis,.0375,.004,ink),rod(0,.395,axis,.0055,.17,steel),rod(0,.533,axis,.0105,.112,ink),rod(0,.590,axis,.0085,.003,steel),
+  box(0,.262,-.0032,.046,.070,.0075,steel,.002),box(0,.462,-.0175,.012,.012,.036,steel,.002),box(0,.462,axis,.022,.012,.020,steel,.004)]
+ for(const [i,name] of [[1,'Стакан ёршика'],[4,'Ручка ёршика'],[6,'Крепление стакана к дверце'],[8,'Держатель ручки']])brush[i].name=name
+ const lower=hinge(0,.192,.002,brush)
  box(0,.6835,.002,.151,.129,.003,stone,.0014).name='Дверца бумаги • 129 мм';box(0,.734,.004,.118,.009,.006,dark,.002)
  lower.children[0].name='Дверца ёршика • 424 мм'
- const sheet=box(0,.694,.009,.104,.078,.002,white);sheet.rotation.x=-.09
- // Hinged along the bottom edge, tilts towards the user by 40 degrees.
- mechanism('paper-holder',t=>{lower.rotation.x=40*pi/180*t},.7)
+ box(0,.694,.009,.104,.078,.002,white).rotation.x=-.09
+ // Hinged along the bottom edge, tilts towards the user by 30 degrees.
+ mechanism('paper-holder',t=>{lower.rotation.x=30*pi/180*t},.7)
 }
 const paperHolderPlaces={toilet:[.814,-.6,0],side:[.913,-.047,-pi/2]} // the side place is under the fan switch, on its axis
 function placePaperHolder(place){
@@ -361,24 +405,12 @@ function placePaperHolder(place){
  else{holeMin.value.set(x-w,.192,z-deep);holeMax.value.set(x+w,.748,z+skin)}
 }
 placePaperHolder('side')
-// Square neck at the door that flattens into a thin lever through a soft bend; y points away from the door.
-function sputnik(){
- const rows=[],row=(ox,oy,ix,iy,h)=>rows.push([ox,oy,ix,iy,h])
- for(let k=0;k<=10;k++){const d=.031*k/10;row(0,d,.0214,d,.0114-.0060*T.MathUtils.smoothstep(d,-.004,.033))}
- for(let k=1;k<=16;k++){const a=k/16*pi/2;row(.030*(1-Math.cos(a)),.031+.031*Math.sin(a),.033-.0116*Math.cos(a),.031+.0104*Math.sin(a),.0045+.0009*(1-k/16)**2)}
- for(const x of [.05,.08,.11,.1285])row(x,.062,x,.0414,.0045)
- row(.1297,.0614,.1297,.0420,.0040);row(.1300,.0600,.1300,.0434,.0028)
- const around=[],corner=.0016,at=[],index=[]
- for(const [u,v] of [[1,1],[-1,1],[-1,-1],[1,-1]])for(let k=0;k<=4;k++){const a=(u>0?(v>0?0:1.5):(v>0?.5:1))*pi+k/4*pi/2;around.push([u,v,Math.cos(a)-u,Math.sin(a)-v])}
- const n=around.length
- for(const [ox,oy,ix,iy,h] of rows){
-  const cx=(ox+ix)/2,cy=(oy+iy)/2,half=Math.hypot(ox-ix,oy-iy)/2,ux=(ox-ix)/2/half,uy=(oy-iy)/2/half
-  for(const [u,v,du,dv] of around){const a=u*half+du*corner;at.push(cx+ux*a-.0107,cy+uy*a,v*h+dv*corner)}
- }
- for(let r=0;r<rows.length-1;r++)for(let k=0;k<n;k++){const a=r*n+k,b=r*n+(k+1)%n;index.push(a,b,a+n,b,b+n,a+n)}
- const last=(rows.length-1)*n;for(let k=1;k<n-1;k++)index.push(last,last+k,last+k+1)
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(at,3));geo.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(at.length/3*2),2))
- geo.setIndex(index);geo.computeVertexNormals();return geo
+// A rounded plate standing on the door between z0 and z1.
+function plateShape(w,h,z0,z1,corner,edge=.0008){
+ const x=w/2-edge,y=h/2-edge,shape=new T.Shape()
+ shape.moveTo(-x+corner,-y)
+ for(const [cx,cy,from] of [[x-corner,-y+corner,-.5],[x-corner,y-corner,0],[-x+corner,y-corner,.5],[-x+corner,-y+corner,1]])shape.absarc(cx,cy,corner,from*pi,(from+.5)*pi)
+ return new T.ExtrudeGeometry(shape,{depth:z1-z0-2*edge,bevelThickness:edge,bevelSize:edge,bevelSegments:3,curveSegments:6}).translate(0,0,z0+edge)
 }
 part='wall-tile'
 group('Дверь 700 и встроенный держатель',.913,0,0,-pi/2)
@@ -387,26 +419,33 @@ for(let x of [.10,.80])box(x,1.141,-.068,.012,2.278,.14)
 box(.45,2.276,-.068,.688,.015,.14)
 box(.45,-.01,-.0692,.70,.02,.1376)
 part='door'
+const doorLevers=[]
 {
  const leaf=[box(.45,1.133,-.14,.70,2.28,.04,dark),box(.45,1.137,-.122,.680,2.26,.04,doorNoce,.003)]
- leaf[1].name='Дверь • PS3143BW'
- // Morelli SPUTNIK-SM, black: lever 130 mm long and 9 mm thick, 25 × 25 × 2 mm plate, sizes by the maker's drawing.
- const metal=mat(0x56565a,.30,.88,{envMapIntensity:1.7}),leverShape=sputnik()
- leaf.push(...as('door-handle',()=>[[-.102,1],[-.160,-1]].flatMap(([z,out])=>{
-  const plate=box(.745,1.012,z+out*.001,.025,.025,.002,metal,.0004),bar=mesh(leverShape,metal,.745,1.012,z+out*.0018)
-  bar.rotation.set(out*pi/2,pi,0)
-  return [plate,bar]
- })))
+ leaf[1].name='Скрытая дверь • ProfilDoors Invisible'
+ // Morelli NEW ENGLAND MH-63-S50 BL by the maker's drawing: a fixed neck 50 × 44 mm, a lever 157 × 30 × 12 mm that turns on it.
+ // The black strip on the lever snaps off: the spare key lies under it. The lock slider is on the bathroom side only.
+ const metal=mat(0x56565a,.30,.88,{envMapIntensity:1.7}),strip=mat(0x0c0c0d,.13,.2,{envMapIntensity:1.5})
+ const levers=as('door-handle',()=>[[-.102,1],[-.160,-1]].flatMap(([z,out])=>{
+  const at=(w,h,from,to,corner)=>plateShape(w,h,Math.min(out*from,out*to),Math.max(out*from,out*to),corner)
+  const neck=mesh(at(.050,.028,0,.0438,.006),metal,.745,1.012,z),lever=mesh(at(.157,.030,.044,.056,.0065).translate(-.0535,0,0),metal,.745,1.012,z)
+  lever.add(mesh(at(.1532,.0262,.054,.0563,.005).translate(-.0535,0,0),strip,0,0,0))
+  if(out>0)lever.add(mesh(at(.004,.007,.0415,.0445,.001).translate(-.0415,0,0),metal,0,0,0))
+  return [neck,lever]
+ }))
+ leaf.push(...levers)
+ doorLevers.push(levers[1],levers[3])
  // Hinges at the WC side, the leaf opens into the hallway: sheet 3 of the technical project.
  const door=hinge(.10,0,-.16,leaf)
- mechanism('door',t=>{door.rotation.y=1.62*t;hall.visible=t>0&&!planView},1.2)
+ // The lever goes down first and lets the leaf go, then springs back. A closing door just snaps shut.
+ const axis=new V(0,0,1),rest=[1,3].map(i=>levers[i].quaternion.clone()),press=36*pi/180
+ mechanism('door',(t,opening)=>{
+  const down=opening?T.MathUtils.smoothstep(t,0,.16)*(1-T.MathUtils.smoothstep(t,.34,.58)):0
+  rest.forEach((q,i)=>levers[i*2+1].quaternion.setFromAxisAngle(axis,press*down).multiply(q))
+  const swing=opening?T.MathUtils.clamp((t-.17)/.83,0,1):t
+  door.rotation.y=1.62*swing;hall.visible=t>0&&!planView
+ },1.45)
 }
-
-
-
-
-
-
 const trim=mat(0x64574d,.54)
 // Keys only click: a rocker stays tilted one way or the other, a push button sinks and comes back. Nothing else reacts.
 const tilt=4.6*pi/180
@@ -431,12 +470,15 @@ part='vent-switch'
 group('Вентиляция • слева от двери',.913,1.091,-.047,-pi/2)
 electricBlock(.084,[[0,.0828,'Клавиша • вентиляция']])
 part='wall-tile'
-group('Полотенцесушитель • 1500 мм',-.913,0,.024,pi/2)
+const worktopHeight=.916, worktopUnderside=.852, shelfBottom=.30
+group('Полотенцесушитель • 1200 мм',-.913,0,.024,pi/2)
 wall(2.852,2.6,0,1.3,0)
 part='heated-rail'
-for(let x of [-.104,.006,.116]){
- for(let y of [.590,1.858]){rod(x,y,.035,.012,.07,chrome,'z');rod(x,y,.005,.032,.01,chrome,'z')}
- rod(x,1.224,.082,.019,1.50,chrome).name='Штанга 1500 мм';rod(x,1.781,.125,.006,.065,chrome,'z');rod(x,1.781,.158,.011,.005,chrome,'z')
+// Owner: the lower mounts are level with the worktop, the bars are short and close together.
+const railLength=1.20,railPitch=.075,railEnd=.10,railMiddle=worktopHeight-railEnd+railLength/2
+for(let x of [-1,0,1].map(i=>.006+i*railPitch)){
+ for(let y of [worktopHeight,worktopHeight+railLength-2*railEnd]){rod(x,y,.035,.012,.07,chrome,'z');rod(x,y,.005,.032,.01,chrome,'z')}
+ rod(x,railMiddle,.082,.019,railLength,chrome).name='Штанга 1200 мм';const hook=railMiddle+railLength/2-.193;rod(x,hook,.125,.006,.065,chrome,'z');rod(x,hook,.158,.011,.005,chrome,'z')
 }
 // Hand-made unglazed ceramics on the shelves: clay, desert sand and terracotta, all warm.
 const clays=[0xc09a80,0xd8b698,0xa98068].map(color=>mat(color,.97,0,{map:tileMap,bumpMap:tileMap,bumpScale:.006,side:T.DoubleSide}))
@@ -448,7 +490,6 @@ function vessel(x,y,z,profile,m){
 }
 // The mirror and both shelving bays share the finished wall plane z=1.450.
 const shelfDepth=.150, worktopDepth=.600, tileThickness=.0105, halfMirror=.613
-const worktopHeight=.916, worktopUnderside=.852, shelfBottom=.30
 const bayWidth=.913-halfMirror-tileThickness
 part='wall-tile'
 group('Умывальник • стена зеркала',0,0,1.45,pi)
@@ -457,7 +498,11 @@ const mirrorTop=2.715,mirrorH=mirrorTop-sill,mirrorY=(mirrorTop+sill)/2
 wall(1.826,ceiling,0,ceiling/2,0)
 part='mirror'
 box(0,mirrorY,.0035,1.224,mirrorH,.007,black)
-const mirror=new Reflector(new T.PlaneGeometry(1.216,mirrorH-.008),{color:0x777673,textureWidth:1536,textureHeight:1536,clipBias:.001,multisample:0})
+const mirror=new Reflector(new T.PlaneGeometry(1.216,mirrorH-.008),{color:0x777673,textureWidth:1536,textureHeight:1536,clipBias:.001,multisample:4})
+{
+ const reflect=mirror.onBeforeRender
+ mirror.onBeforeRender=(...args)=>{inMirror.value=1;reflect.apply(mirror,args);inMirror.value=0}
+}
 mirror.material.fragmentShader=mirror.material.fragmentShader.replace("blendOverlay( base.rgb, color )","base.rgb * 0.84")
 mirror.position.set(0,mirrorY,.0076);g.add(mirror);parts.set(mirror,part)
 const mirrorBackup=box(0,mirrorY,.0076,1.216,mirrorH-.008,.001,mat(0xd7d8d6,.08,.94));mirrorBackup.visible=false
@@ -478,27 +523,27 @@ for(const sign of [-1,1]){
  box(x,base+pitchShelf-.002,.115,bayWidth-.012,.004,.008,led).name=j===3?'Свет в потолке':'Подсветка полки'
  const a=base+shelfT
  as('shelf-decor',()=>{
- const z=.075
- if(j===1){
- // Planter with soil on the left, an open rounded bowl on the right.
- if(sign<0){
- vessel(x,a,z,[[.044,0],[.053,.012],[.060,.050],[.0625,.086],[.0615,.0885],[.0575,.086],[.055,.070]],clays[0]);rod(x,a+.070,z,.055,.004,mat(0x4a3426,1))
- for(let i=0;i<14;i++){let t=i*2.4;let o=mesh(new T.SphereGeometry(1,16,10),mat(i%2?0x536029:0x384224),x+Math.sin(t)*.027,a+.093+i*.002,z+Math.cos(t)*.027);o.scale.set(.018,.048,.012);o.rotation.set(Math.cos(t)*.93,t,.82)}
- }else vessel(x,a,z,[[.030,0],[.046,.010],[.062,.040],[.064,.062],[.056,.088],[.050,.096],[.046,.094],[.052,.080],[.058,.058],[.050,.022],[0,.012]],clays[1])
- }else{
- const b=x-.047*sign
- if(j===2){
- vessel(b,a,z,[[.036,0],[.043,.008],[.0445,.060],[.043,.125],[.034,.148],[.019,.158],[.018,.166],[0,.166]],clays[1])
- rod(b,a+.173,z,.013,.014,bronze);rod(b,a+.195,z,.0045,.034,bronze);box(b+.013,a+.212,z,.048,.008,.012,bronze,.003)
- vessel(x+.061*sign,a,z,[[.036,0],[.041,.006],[.0435,.050],[.0425,.092],[.0405,.093],[.0395,.088],[.040,.050],[.034,.010],[0,.008]],clays[2])
- }else{
- // Tall narrow-necked vase and a low round one.
- vessel(b,a,z,[[.028,0],[.040,.014],[.048,.056],[.043,.104],[.024,.150],[.0155,.180],[.0185,.200],[.0165,.200],[.0135,.180],[.014,.150],[0,.120]],sign>0?clays[0]:clays[2])
- if(sign>0)for(let k=-3;k<=3;k++)rod(b+k*.0125,a+.262,z,.0014,.200,straw).rotation.z=-k*.115
- vessel(x+.061*sign,a,z,[[.024,0],[.038,.012],[.045,.040],[.038,.068],[.024,.080],[.021,.079],[.030,.066],[.036,.040],[0,.014]],sign>0?clays[2]:clays[1])
- }
- }})}
-
+  const z=.075
+  if(j===1){
+   // Planter with soil on the left, an open rounded bowl on the right.
+   if(sign<0){
+    vessel(x,a,z,[[.044,0],[.053,.012],[.060,.050],[.0625,.086],[.0615,.0885],[.0575,.086],[.055,.070]],clays[0]);rod(x,a+.070,z,.055,.004,mat(0x4a3426,1))
+    for(let i=0;i<14;i++){let t=i*2.4;let o=mesh(new T.SphereGeometry(1,16,10),mat(i%2?0x536029:0x384224),x+Math.sin(t)*.027,a+.093+i*.002,z+Math.cos(t)*.027);o.scale.set(.018,.048,.012);o.rotation.set(Math.cos(t)*.93,t,.82)}
+   }else vessel(x,a,z,[[.030,0],[.046,.010],[.062,.040],[.064,.062],[.056,.088],[.050,.096],[.046,.094],[.052,.080],[.058,.058],[.050,.022],[0,.012]],clays[1])
+  }else{
+   const b=x-.047*sign
+   if(j===2){
+    vessel(b,a,z,[[.036,0],[.043,.008],[.0445,.060],[.043,.125],[.034,.148],[.019,.158],[.018,.166],[0,.166]],clays[1])
+    rod(b,a+.173,z,.013,.014,bronze);rod(b,a+.195,z,.0045,.034,bronze);box(b+.013,a+.212,z,.048,.008,.012,bronze,.003)
+    vessel(x+.061*sign,a,z,[[.036,0],[.041,.006],[.0435,.050],[.0425,.092],[.0405,.093],[.0395,.088],[.040,.050],[.034,.010],[0,.008]],clays[2])
+   }else{
+    // Tall narrow-necked vase and a low round one.
+    vessel(b,a,z,[[.028,0],[.040,.014],[.048,.056],[.043,.104],[.024,.150],[.0155,.180],[.0185,.200],[.0165,.200],[.0135,.180],[.014,.150],[0,.120]],sign>0?clays[0]:clays[2])
+    if(sign>0)for(let k=-3;k<=3;k++)rod(b+k*.0125,a+.262,z,.0014,.200,straw).rotation.z=-k*.115
+    vessel(x+.061*sign,a,z,[[.024,0],[.038,.012],[.045,.040],[.038,.068],[.024,.080],[.021,.079],[.030,.066],[.036,.040],[0,.014]],sign>0?clays[2]:clays[1])
+   }
+  }
+ })}
 }
 part='worktop'
 group('Столешница • 600 мм',0,0,1.45,pi)
@@ -548,20 +593,14 @@ const frontHeight=worktopUnderside-shelfBottom
  mechanism('vanity-shelf',e=>{slide.position.z=e*.5},.8)
 }
 // Product photos supply the shapes and markings of the controls.
-const photoSet=await Promise.all(['WASH_DATA','DRY_DATA'].map(data=>new T.TextureLoader().loadAsync('data:image/png;base64,'+data)))
 const applianceBody=mat(0x646267,.94,0,{envMapIntensity:.14})
 const applianceRim=mat(0x38373a,.78,0,{envMapIntensity:.14})
 // Subtle reflected light on the opaque pane, with no image of the drum.
-const reflection=document.createElement('canvas')
-reflection.width=reflection.height=128
-const reflectionContext=reflection.getContext('2d')
-const softLight=reflectionContext.createRadialGradient(38,31,0,38,31,80)
-softLight.addColorStop(0,'#9c9b99')
-softLight.addColorStop(.48,'#393d41')
-softLight.addColorStop(1,'#07090c')
-reflectionContext.fillStyle=softLight
-reflectionContext.fillRect(0,0,128,128)
-const reflectionMap=tex(new T.CanvasTexture(reflection))
+const reflectionMap=tex(painted(128,128,c=>{
+ const light=c.createRadialGradient(38,31,0,38,31,80)
+ light.addColorStop(0,'#9c9b99');light.addColorStop(.48,'#393d41');light.addColorStop(1,'#07090c')
+ c.fillStyle=light;c.fillRect(0,0,128,128)
+}))
 const applianceGlass=new T.MeshPhysicalMaterial({
  color:0x171b20,roughness:.34,envMapIntensity:.65,clearcoat:.45,clearcoatRoughness:.28,
  emissive:0xb5bdc5,emissiveMap:reflectionMap,emissiveIntensity:.18
@@ -569,23 +608,34 @@ const applianceGlass=new T.MeshPhysicalMaterial({
 applianceBody.name='Тёмный матовый корпус'
 const hatchRim=plain(0x38373a,.78,0,{envMapIntensity:.14})
 // Drums follow the maker's pictures: dreame-l9-washer-drum-*, dreame-l9-dryer-*.
+// Slopes of a height field become its normal map, a few rows at a time.
+function* slopes(texture,at,kx,ky){
+ const {width:w,height:h}=texture.image,data=new ImageData(w,h)
+ for(let j=0;j<h;j++){
+  for(let i=0;i<w;i++){
+   const dx=(at(i-1,j)-at(i+1,j))*kx,dy=(at(i,j+1)-at(i,j-1))*ky,l=Math.hypot(dx,dy,1)
+   data.data.set([(dx/l*.5+.5)*255,(dy/l*.5+.5)*255,(1/l*.5+.5)*255,255],4*(j*w+i))
+  }
+  if(j%8===7)yield
+ }
+ texture.image.getContext('2d').putImageData(data,0,0);texture.needsUpdate=true
+}
 // Height (metres) and shade come from one function, the slope goes to the normal map.
 function relief(w,h,sizeX,sizeY,at){
- const height=new Float32Array(w*h),image=new ImageData(w,h),slope=new ImageData(w,h)
- for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-  const k=j*w+i,[up,shade]=at((i+.5)/w*sizeX,(1-(j+.5)/h)*sizeY),c=255*shade
-  height[k]=up;image.data.set([c,c,c,255],4*k)
- }
- const H=(i,j)=>height[Math.min(h-1,Math.max(0,j))*w+(i+w)%w]
- for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-  const dx=(H(i-1,j)-H(i+1,j))*w/sizeX/2,dy=(H(i,j+1)-H(i,j-1))*h/sizeY/2,l=Math.hypot(dx,dy,1)
-  slope.data.set([(dx/l*.5+.5)*255,(dy/l*.5+.5)*255,(1/l*.5+.5)*255,255],4*(j*w+i))
- }
- const [map,normalMap]=[image,slope].map(data=>{
-  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;canvas.getContext('2d').putImageData(data,0,0)
-  const t=new T.CanvasTexture(canvas);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;return t
- })
- map.colorSpace=T.SRGBColorSpace
+ const look={...tiled,anisotropy:16},map=painted(w,h,null,{...look,colorSpace:T.SRGBColorSpace}),normalMap=painted(w,h,null,look)
+ work.push(function*(){
+  const height=new Float32Array(w*h),image=new ImageData(w,h)
+  for(let j=0;j<h;j++){
+   for(let i=0;i<w;i++){
+    const k=j*w+i,[up,shade]=at((i+.5)/w*sizeX,(1-(j+.5)/h)*sizeY),c=255*shade
+    height[k]=up;image.data.set([c,c,c,255],4*k)
+   }
+   if(j%8===7)yield
+  }
+  const H=(i,j)=>height[Math.min(h-1,Math.max(0,j))*w+(i+w)%w]
+  yield*slopes(normalMap,H,w/sizeX/2,h/sizeY/2)
+  map.image.getContext('2d').putImageData(image,0,0);map.needsUpdate=true
+ }())
  return {map,normalMap}
 }
 const step=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
@@ -594,14 +644,12 @@ const dot2=(x,y,pitch,r)=>{ // a staggered grid of round holes
  const row=Math.round(y/(pitch*.866)),u=x/pitch-(row&1)*.5;return Math.hypot((u-Math.round(u))*pitch,y-row*pitch*.866)<r
 }
 // Polished steel lives from what it reflects: soft bright fields next to dark ones, like in the maker's pictures.
-const steelRoom=(()=>{
- const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256
- const c=canvas.getContext('2d'),sky=c.createLinearGradient(0,0,0,256)
+const steelRoom=painted(512,256,c=>{
+ const sky=c.createLinearGradient(0,0,0,256)
  for(const [at,colour] of [[0,'#d9dbdc'],[.38,'#a9acae'],[.56,'#6d7073'],[1,'#3a3c3e']])sky.addColorStop(at,colour)
  c.fillStyle=sky;c.fillRect(0,0,512,256);c.filter='blur(14px)'
  for(let i=0;i<8;i++){c.fillStyle=i%2?'#ffffff':'#17191a';c.fillRect(i*64+14,40,30,150)}
- const t=new T.CanvasTexture(canvas);t.mapping=T.EquirectangularReflectionMapping;t.colorSpace=T.SRGBColorSpace;return t
-})()
+},{mapping:T.EquirectangularReflectionMapping,colorSpace:T.SRGBColorSpace})
 const drumSteel=(maps={},props={})=>plain(0xdcdfe1,.19,.95,{side:T.DoubleSide,vertexColors:true,envMap:steelRoom,envMapIntensity:1.05,...maps,...props})
 // Less light reaches the front lip and the far corners: the shade is baked into vertex colours.
 function shaded(geo,light){
@@ -654,7 +702,7 @@ function washerDrum(ax,ay,face){
  })
  mesh(shaded(new T.CircleGeometry(washerR,96),()=>.80),drumSteel(plate,{roughness:.17}),ax,ay,back+.001).name='Задняя стенка барабана'
  turned([[0,.016],[.012,.0155],[.022,.012],[.030,.005],[.034,0]],ax,ay,back+.002,drumSteel({},{roughness:.2}),()=>.85)
- const holes=relief(256,1024,.095,washerDepth-.012,(x,z)=>{const u=x-.0475,hole=Math.abs(Math.abs(u)-.021)<.004&&z>.075&&z<.235&&Math.abs(z/.016-Math.round(z/.016))*.016<.0026&&Math.hypot(Math.abs(u)-.021,(z/.016-Math.round(z/.016))*.016)<.0026;return [hole?-.002:0,hole?.06:1]})
+ const holes=relief(256,1024,.095,washerDepth-.012,(x,z)=>{const u=x-.0475,hole=z>.075&&z<.235&&Math.hypot(Math.abs(u)-.021,(z/.016-Math.round(z/.016))*.016)<.0026;return [hole?-.002:0,hole?.06:1]})
  const small=drumSteel({},{roughness:.26,envMapIntensity:.9}),paddle=drumSteel(holes,{roughness:.26,envMapIntensity:.9})
  for(let k=0;k<3;k++){
   lifter(ax,ay,(front+back)/2,washerR,(2*k+1)*pi/3,washerDepth-.012,.058,.095,paddle).name='Лопасть барабана'
@@ -663,7 +711,7 @@ function washerDrum(ax,ay,face){
 }
 const dryerR=.276,dryerDepth=.455,dryerPlastic=plain(0x25272a,.58,0,{side:T.DoubleSide,envMapIntensity:.45})
 function dryerDrum(ax,ay,face){
- rod(ax,ay,face-.021,.1865,.043,dryerPlastic,'z').geometry=new T.CylinderGeometry(.1865,.1865,.043,96,1,true)
+ mesh(new T.CylinderGeometry(.1865,.1865,.043,96,1,true),dryerPlastic,ax,ay,face-.021).rotation.x=pi/2
  // The front bulkhead with the arched opening, flat at the bottom where the filter stands.
  const outline=Array.from({length:160},(_,i)=>{const a=i*pi/80;return new T.Vector2(.177*Math.cos(a),smax(.166*Math.sin(a),-.114,.03))})
  const shape=new T.Shape().absarc(0,0,.187,0,2*pi);shape.holes.push(new T.Path(outline))
@@ -678,7 +726,6 @@ function dryerDrum(ax,ay,face){
  const filter=mesh(new T.PlaneGeometry(.25,.0625),plain(0x4b4e52,.5,.1,{...grille,envMapIntensity:.6}),ax,ay-.1065,face-.070);filter.rotation.x=-pi/2+.42;filter.name='Фильтр для ворса'
  const front=face-.092,back=front-dryerDepth
  turned([[.178,0],[.205,-.004],[dryerR,-.010]],ax,ay,front,dryerPlastic)
- dryerPlastic.vertexColors=false
  const pitch=.034,count=Math.round(2*pi*dryerR/pitch),hexDepth=pitch*.866*10
  const comb=relief(256,444,pitch,pitch*1.732,(x,y)=>{
   let best=9,second=9
@@ -732,8 +779,7 @@ for(let i=0;i<2;i++){
  const hatchFrom=g.children.length
  disk(ax,ay,.264,.032,hatchRim,hatchRim)
  const lens=new T.CircleGeometry(.253,96)
- const lensPosition=lens.attributes.position
- lensPosition.setZ(0,.006)
+ lens.attributes.position.setZ(0,.006)
  lens.computeVertexNormals()
  mesh(lens,applianceGlass,ax,ay,depth-.0002)
  rod(ax,ay,depth-.007,.253,.013,hatchRim,'z')
@@ -741,7 +787,9 @@ for(let i=0;i<2;i++){
  const wallSide=dr?1:-1 // both hatches are hung next to the side walls
  const hatch=hinge(ax+.264*wallSide,ay,face+.004,g.children.slice(hatchFrom))
  drums.value[i].set((dr?-.607:.607)-ax,ay,.185,1.45-face-.0195)
+ const drumFrom=g.children.length
  ;(dr?dryerDrum:washerDrum)(ax,ay,face)
+ const drum=behind(g,drumFrom)
  const controlBottom=Y(dr?151:147)
  panel(new T.PlaneGeometry(.596,height-.002-controlBottom),0,(height-.002+controlBottom)/2,face+.00035,controls)
  disk(X(350),Y(dr?112:109),.042,.018,controls,applianceRim)
@@ -752,23 +800,22 @@ for(let i=0;i<2;i++){
  const strip=mesh(new T.PlaneGeometry(.118,.030),screen(dr?'Сушка  40°':'Хлопок  40°',false),X(484),Y(dr?112:109),face+.0045)
  screens[part]=[display,strip]
  display.visible=strip.visible=false
- const id=part
- mechanism(id,t=>{
+ mechanism(part,t=>{
   hatch.rotation.y=1.45*wallSide*t
   display.visible=strip.visible=t>0
- },1)
+ },1,drum)
 }
 function screen(text,dial){
- const canvas=document.createElement('canvas');canvas.width=dial?256:512;canvas.height=dial?256:130
- const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
- c.fillStyle='#07090c';if(dial){c.beginPath();c.arc(128,128,128,0,7);c.fill()}else c.fillRect(0,0,w,h)
- c.textAlign='center';c.textBaseline='middle';c.fillStyle='#eaf6ff'
- c.font=(dial?'600 84px':'500 62px')+' system-ui';c.fillText(text,w/2,h/2+4)
- if(dial){
-  c.lineWidth=10;c.strokeStyle='#24414f';c.beginPath();c.arc(128,128,112,0,7);c.stroke()
-  c.strokeStyle='#6fd6ff';c.beginPath();c.arc(128,128,112,-pi/2,pi*.8);c.stroke()
- }
- return new T.MeshBasicMaterial({map:tex(new T.CanvasTexture(canvas)),toneMapped:false})
+ const map=painted(dial?256:512,dial?256:130,(c,w,h)=>{
+  c.fillStyle='#07090c';if(dial){c.beginPath();c.arc(128,128,128,0,7);c.fill()}else c.fillRect(0,0,w,h)
+  c.textAlign='center';c.textBaseline='middle';c.fillStyle='#eaf6ff'
+  c.font=(dial?'600 84px':'500 62px')+' system-ui';c.fillText(text,w/2,h/2+4)
+  if(dial){
+   c.lineWidth=10;c.strokeStyle='#24414f';c.beginPath();c.arc(128,128,112,0,7);c.stroke()
+   c.strokeStyle='#6fd6ff';c.beginPath();c.arc(128,128,112,-pi/2,pi*.8);c.stroke()
+  }
+ })
+ return new T.MeshBasicMaterial({map:tex(map),toneMapped:false})
 }
 // What the open door shows: a plain stretch of the hallway.
 part='hallway'
@@ -779,16 +826,20 @@ const hall=group('Коридор за дверью',1.09,0,.45);hall.visible=fal
  for(const z of [-1.6,1.6])box(.68,1.3,z,1.36,2.6,.02,loom)
 }
 /*SYSTEMS*/
+// Intensities are set by applyLight(), by day and in the evening.
 const lamps=[]
 for(let z of [-.83,.68]){
- let l=new T.PointLight(0xffead4,1.58,4,1.65);l.position.set(0,2.31,z);scene.add(l);lamps.push(l)}
-const coveLight=new T.PointLight(0xffc98a,.55,2.6,1.5);coveLight.position.set(0,2.69,1.36);scene.add(coveLight)
+ let l=new T.PointLight(0xffead4,0,4,1.65);l.position.set(0,2.31,z);scene.add(l);lamps.push(l)}
+const coveLight=new T.PointLight(0xffc98a,0,2.6,1.5);coveLight.position.set(0,2.69,1.36);scene.add(coveLight)
 // Light the strips throw into the room in the evening, when the lamps are off. Paler than the strips: it is their light after the first bounce off the stone.
-const stripLights=[[-.12,1.75,-.95,.34],[-.05,1.75,.05,.34],[.511,1.12,-.30,.10],[0,1.60,.85,.42]].map(([x,y,z,evening])=>{
+// They stand clear of the walls: a source next to a wall burns a bright spot on it.
+const stripLights=[[-.4565,1.75,-.95,.34],[-.05,1.75,.05,.34],[.4565,1.12,-.30,.10],[0,1.60,.85,.42],[0,2.69,1.36,.3]].map(([x,y,z,evening])=>{
  const l=new T.PointLight(0xffe0bd,0,4,1.2);l.position.set(x,y,z);l.userData.evening=evening;scene.add(l);return l
 })
-const sky=new T.HemisphereLight(0xfff3e5,0xf6e6da,.91);scene.add(sky)
-const positions={'3D-план':[0,0,0,0,0,0,29],'Умывальник':[0,1.295,-.535,0,1.26,1.31,92],'Полки у зеркала':[.095,1.837,.245,-.626,1.845,1.385,66],'Глубина':[-.265,1.36,.696,-.66,1.12,1.315,56],'Полка':[0,.54,-.515,0,.51,1.16,54],'Душ':[-.283,1.205,.713,.04,1.142,-1.1,99],'Выступ':[-.564,1.271,.69,.07,1.236,-.96,87],'Разделение':[-.068,1.244,.61,.047,1.24,-.89,40],'Лейка':[-.372,.874,-.396,-.372,.804,-1.402,61],'Трап':[-.413,.925,-.35,-.413,0,-1.21,51],'Унитаз':[-.35,1.03,.62,.62,.47,-.45,64],'Щиток':[.511,1.98,.50,.511,1.98,-.85,52],'Электрика':[-.063,1.19,.712,.913,1.11,.848,40],'Раковина':[-.50,1.255,.592,.01,.97,1.312,51],'Дверь':[-.743,1.29,.451,1,1.24,.451,81],'Текстура':[.30,1.41,.45,.913,1.41,.45,55],'Полотенцесушитель':[.84,1.31,-.035,-1,1.24,-.04,78],'Сверху':[0,19.4,-.11,0,0,-.111,11.42]}
+const sky=new T.HemisphereLight(0xfff3e5,0xf6e6da,0);scene.add(sky)
+const positions={'3D-план':[0,0,0,0,0,0,29],'Сверху':[0,19.4,-.11,0,0,-.111,11.42],'Умывальник':[0,1.295,-.535,0,1.26,1.31,92],'Полки у зеркала':[.095,1.837,.245,-.626,1.845,1.385,66],'Глубина':[-.265,1.36,.696,-.66,1.12,1.315,56],'Полка':[0,.54,-.515,0,.51,1.16,54],'Душ':[-.283,1.205,.713,.04,1.142,-1.1,99],'Лейка':[-.4155,.874,-.396,-.4155,.804,-1.402,61],'Трап':[-.4565,.925,-.35,-.4565,0,-1.21,51],'Унитаз':[-.35,1.03,.62,.62,.47,-.45,64],'Щиток':[.4565,1.98,.50,.4565,1.98,-.85,52],'Раковина':[-.50,1.255,.592,.01,.97,1.312,51],'Дверь':[-.743,1.29,.451,1,1.24,.451,81],'Полотенцесушитель':[.84,1.31,-.035,-1,1.24,-.04,78]}
+// Gallery pictures only, not in the menu.
+const stills={'Выступ':[-.564,1.271,.69,.07,1.236,-.96,87],'Разделение':[-.155,1.244,.61,-.040,1.24,-.89,40],'Электрика':[-.063,1.19,.712,.913,1.11,.848,40],'Текстура':[.30,1.41,.45,.913,1.41,.45,55]}
 const can=R.domElement,keys=new Set()
 function cutOpening(s){
  Object.assign(s.uniforms,{holeMin,holeMax})
@@ -796,31 +847,54 @@ function cutOpening(s){
  s.fragmentShader='varying vec3 roomPos;uniform vec3 holeMin,holeMax;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','if(all(greaterThan(roomPos,holeMin))&&all(lessThan(roomPos,holeMax)))discard;')
 }
 // Cutaway 3D plan: the two walls next to the camera are cut low, the other two stay full height.
-const planName='3D-план',planTarget=new V(0,.74,-.12),planBackground=new T.Color(0xaaa8a4)
+const planName='3D-план',planTarget=new V(0,.74,-.12)
+// The plan stands like a model on a seamless backdrop: light by day, dark in the evening.
+const planOutside=new T.MeshStandardMaterial({roughness:.9}),planCut=new T.MeshBasicMaterial({toneMapped:false})
+function backdrop(top,bottom){
+ return painted(4,1024,x=>{
+  const fill=x.createLinearGradient(0,0,0,1024);fill.addColorStop(0,top);fill.addColorStop(1,bottom);x.fillStyle=fill;x.fillRect(0,0,4,1024)
+ },{colorSpace:T.SRGBColorSpace})
+}
+const planLooks={day:{background:backdrop('#f3efe8','#e2dacf'),cut:0xfbf8f2,outside:0xf1ece3,shadow:.34},evening:{background:backdrop('#2b2826','#171514'),cut:0x4b443d,outside:0x5a524a,shadow:.75}}
+let planBackground
 const planSides={W:[],N:[],E:[],S:[]},planFull=2.72,planHidden=[]
 const planShell=new T.Group();planShell.visible=false;scene.add(planShell)
+// The soft shadow under the slab follows the outline of the room.
+const planShadow=new T.Mesh(new T.PlaneGeometry(8,8),new T.MeshBasicMaterial({map:painted(1024,1024,(x,n)=>{
+ const at=([a,b])=>[n/2+a*n/8-2*n,n/2+b*n/8];x.shadowOffsetX=2*n
+ for(const [blur,alpha] of [[140,.55],[52,.5],[16,.55]]){
+  x.shadowBlur=blur;x.shadowColor=`rgba(0,0,0,${alpha})`;x.beginPath()
+  for(const p of [[-1.04,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,1.57],[-1.04,1.57]])x.lineTo(...at(p))
+  x.fill()
+ }
+}),color:0,transparent:true,depthWrite:false,toneMapped:false}))
+planShadow.rotation.x=-pi/2;planShadow.position.y=-.104;planShadow.renderOrder=-5;planShell.add(planShadow)
+function setPlanLook(name){
+ const look=planLooks[name]
+ planBackground=look.background;planCut.color.set(look.cut);planOutside.color.set(look.outside);planShadow.material.opacity=look.shadow
+}
 {
- const outside=new T.MeshStandardMaterial({color:0x8d8b88,roughness:.9});outside.onBeforeCompile=cutOpening
- const cut=new T.MeshBasicMaterial({color:0x2b2927})
+ planOutside.onBeforeCompile=cutOpening
  const saved=g;g=planShell;part='wall-tile'
  function piece(side,tall,[x0,x1,z0,z1],y0,y1,material,capped=true){
   const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0,meshes=[box(x,(y0+y1)/2,z,w,y1-y0,d,material)]
-  if(capped)meshes.push(box(x,y1+.004,z,w,.008,d,cut))
+  if(capped)meshes.push(box(x,y1+.004,z,w,.008,d,planCut))
   for(const mesh of meshes)planSides[side].push([mesh,tall])
  }
- const t=.14,low=.30,under=-.056
+ const t=.10,low=.004,under=-.10
  // [side, low height, outer footprints, tiled inner footprints]
  for(const [side,height,outer,inner] of [
   ['W',low,[[-.937-t,-.937,-1.694-t,1.474+t]],[[-.937,-.913,-1.694,1.474]]],
-  ['N',.93,[[-.937,.937,1.474,1.474+t]],[[-.937,.937,1.450,1.474]]],
+  ['N',.86,[[-.937,.937,1.474,1.474+t]],[[-.937,.937,1.450,1.474]]],
   ['E',low,[[.937,.937+t,-.912-t,.094],[.937,.937+t,.806,1.474+t]],[[.913,.937,-.912,.094],[.913,.937,.806,1.474]]],
-  ['S',low,[[-.937,.206+t,-1.694-t,-1.694],[.206,.206+t,-1.694,-.912],[.206+t,.937,-.912-t,-.912]],
-   [[-.937,.206,-1.694,-1.402],[.089,.206,-1.402,-.888],[.089,.937,-.912,-.601]]]
+  ['S',low,[[-.937,.119+t,-1.694-t,-1.694],[.119,.119+t,-1.694,-.912],[.119+t,.937,-.912-t,-.912]],
+   [[-.937,.119,-1.694,-1.402],[.002,.119,-1.402,-.888],[.002,.937,-.912,-.601]]]
  ]){
-  for(const area of outer){piece(side,false,area,under,height,outside);piece(side,true,area,under,planFull,outside)}
+  for(const area of outer){piece(side,false,area,under,height,planOutside);piece(side,true,area,under,planFull,planOutside)}
   for(const area of inner){piece(side,false,area,0,height,stone);piece(side,true,side==='E'?[area[0],area[1],Math.max(area[2],-.601),area[3]]:area,2.6,planFull,stone)}
  }
- piece('E',true,[.937,.937+t,.094,.806],2.29,planFull,outside)
+ piece('E',true,[.937,.937+t,.094,.806],2.29,planFull,planOutside)
+ piece('E',false,[.913,.937+t,.094,.806],under,low,planOutside) // the cut wall runs on under the door
  piece('E',true,[.913,.937,.094,.806],2.6,planFull,stone)
  // The cabinet has no side of its own: in the room the wall hides it.
  piece('S',true,[.913,.916,-.85,-.60],1.39,2.6,noce,false)
@@ -847,7 +921,7 @@ let planAngle,planTilt,planNear
 function cutWalls(near){
  planNear=near
  showWalls();model.updateMatrixWorld(true)
- if(xray!=='off')return tintFrame(near)
+ if(shownLayers.size)return tintFrame(near)
  model.traverse(mesh=>{if(mesh.isMesh&&mesh.visible&&near.includes(planSide(mesh))){mesh.visible=false;planHidden.push(mesh)}})
  for(const side in planSides)for(const [mesh,tall] of planSides[side])mesh.visible=tall!==near.includes(side)
 }
@@ -858,35 +932,31 @@ function placePlanCamera(){
  if(near!==planNear)cutWalls(near)
  dirty=true
 }
-const boardName='Щиток',xrayBackground=new T.Color(0x12181e)
-let boardView=false,xray='off'
+const boardName='Щиток',systemsBackground=new T.Color(paper)
+let boardView=false
+const shownLayers=new Set()
 let topView=false,planView=false,dirty=true,pitch,yaw,fov,viewname
-function resize(){$('#cross').style.bottom=$('footer').offsetHeight+2+'px';R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/camera.aspect)*180/pi));camera.updateProjectionMatrix();dirty=true}
+const fovFor=aspect=>Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/aspect)*180/pi))
+function resize(){R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=fovFor(camera.aspect);camera.updateProjectionMatrix();dirty=true}
 function view(name){
+ if([boardName,planName].includes(name))finish()
  if(boardView!==(name===boardName))toggle('wc-cabinet',boardView=name===boardName)
  if(pinned)hideCard()
- viewname=name;const [x,y,z,a,b,c,f]=positions[name];fov=f;topView=name==='Сверху';planView=name===planName
- planShell.visible=planView&&xray==='off';planNear=undefined;showWalls()
- scene.background=xray!=='off'?xrayBackground:planView?planBackground:roomBackground;camera.near=planView||topView?5:.014
+ viewname=name;const [x,y,z,a,b,c,f]=positions[name]??stills[name];fov=f;topView=name==='Сверху';planView=name===planName
+ planShell.visible=planView&&!shownLayers.size;document.body.classList.toggle('plan',planShell.visible);planNear=undefined;showWalls();showInsides()
+ scene.background=shownLayers.size?systemsBackground:planView?planBackground:roomBackground;camera.near=planView||topView?5:.014
  roof.visible=!topView&&!planView;$('#cross').style.display=topView||planView?'none':'grid'
  camera.position.set(x,y,z);camera.rotation.order='YXZ';camera.lookAt(a,b,c);if(topView)camera.rotateZ(pi);pitch=camera.rotation.x;yaw=camera.rotation.y
- if(planView){planAngle=-pi/4;planTilt=.72;placePlanCamera()}
- if(!planView)tintFrame()
+ if(planView){planAngle=-pi/4;planTilt=.72;placePlanCamera()}else tintFrame()
  hall.visible=mechanisms.door.t>0&&!planView
  document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',o.textContent===name));resize()
 }
-for(let name in positions){let b=document.createElement('button');b.textContent=name;b.onclick=()=>view(name);$('#views').append(b)}
+// The build has already put a button for every view into the page.
+for(const button of document.querySelectorAll('#views button'))button.onclick=()=>view(button.textContent)
 const picker=$('#wood-picker'), woodToggle=$('#wood-toggle'), woodStatus=$('#wood-status')
 const woodButtons=new Map()
 const originalNames=woods.map(material=>material.name)
-let selectedWood=originalWood, selectedMap=tall, woodRequest=0
-picker.addEventListener('toggle',event=>{
- if(event.newState==='open'){
-  keys.clear()
-  woodButtons.get(selectedWood.id)?.focus()
- }
-})
-
+let selectedWood=originalWood, selectedMap=oak, woodRequest=0
 function applyWood(option,map){
  selectedWood=option
  selectedMap=map
@@ -908,13 +978,13 @@ async function chooseWood(option){
  if(option===selectedWood){
   woodStatus.textContent=''
   $('#save').disabled=false
-  if(picker.matches(':popover-open'))picker.hidePopover()
+  picker.hidePopover()
   return
  }
  woodStatus.textContent='Загружаю '+option.name+'…'
  $('#save').disabled=true
  try{
-  const map=option===originalWood?tall:tex(await new T.TextureLoader().loadAsync(option.texture))
+  const map=option===originalWood?oak:tex(await new T.TextureLoader().loadAsync(option.texture))
   if(option!==originalWood){
    // The portrait catalogue image is approximately 2.311 m along the grain.
    // Use its own aspect ratio for the width and preserve the mesh UV scale.
@@ -923,14 +993,14 @@ async function chooseWood(option){
    map.offset.set((1-map.repeat.x)/2,(1-map.repeat.y)/2)
   }
   if(request!==woodRequest){
-   if(map!==tall)map.dispose()
+   if(map!==oak)map.dispose()
    return
   }
   const previous=selectedMap
   applyWood(option,map)
-  if(previous!==tall)previous.dispose()
+  if(previous!==oak)previous.dispose()
   woodStatus.textContent=''
-  if(picker.matches(':popover-open'))picker.hidePopover()
+  picker.hidePopover()
  }catch(error){
   if(request===woodRequest)woodStatus.textContent='Декор не загрузился. Можно выбрать его снова.'
   console.error(error)
@@ -942,23 +1012,12 @@ async function chooseWood(option){
 for(const option of woodCatalog){
  const button=document.createElement('button')
  button.type='button'
- const image=new Image()
- image.src=option.thumbnail;image.alt=''
- const description=document.createElement('span')
- const name=document.createElement('strong')
- name.textContent=option.name
- const code=document.createElement('span')
- code.className='wood-code'
- code.textContent=(option===originalWood?'Твой образец · ':'')+option.manufacturer+' · '+option.code
- description.append(name,code)
- const mark=document.createElement('span')
- mark.textContent='✓';mark.className='wood-mark';mark.setAttribute('aria-hidden','true')
- button.append(image,description,mark)
+ button.innerHTML=`<img loading="lazy" src="${option.thumbnail}" alt=""><span><strong>${option.name}</strong><span class="wood-code">${option===originalWood?'Твой образец · ':''}${option.manufacturer} · ${option.code}</span></span>`
  button.onclick=()=>chooseWood(option)
  woodButtons.set(option.id,button)
  $('#wood-options').append(button)
 }
-applyWood(originalWood,tall)
+applyWood(originalWood,oak)
 woodToggle.disabled=false
 
 // Every option lives in the top right corner: a short name with a list under it.
@@ -973,7 +1032,7 @@ for(const menu of document.querySelectorAll('.menu')){
  menu.addEventListener('toggle',event=>{
   const open=event.newState==='open'
   toggle.setAttribute('aria-expanded',String(open))
-  if(open){keys.clear();place();if(menu!==picker)menu.querySelector('[aria-pressed=true]').focus()}
+  if(open){keys.clear();place();menu.querySelector('[aria-pressed=true]').focus()}
  })
  addEventListener('resize',()=>{if(menu.matches(':popover-open'))place()})
 }
@@ -985,7 +1044,6 @@ function options(name,apply){
   dirty=true
  }
  for(const button of buttons)button.onclick=()=>{choose(button.dataset[name]);button.closest('.menu').hidePopover()}
- return choose
 }
 options('holder',place=>{
  placePaperHolder(place)
@@ -996,7 +1054,7 @@ options('holder',place=>{
 
 // Hold Command or Control to identify the object under the cursor.
 const objects=/*OBJECTS*/ {}, refs=/*REFS*/ {}
-const card=$('#inspect'),raycaster=new T.Raycaster(),visibleParts=[...parts.keys()]
+const card=$('#inspect'),raycaster=new T.Raycaster(),allParts=[...parts.keys()]
 let pinned=false,closed,pointer,inspecting=false,inspected,inspectedWood,pending=false,lastGap=0
 function setInspecting(on){
  if(on)pending=true
@@ -1010,7 +1068,7 @@ function hitAt([x,y]){
  camera.updateMatrixWorld()
  raycaster.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),camera)
  // The X-ray shows through ghosts, so solid things win over them.
- const hits=raycaster.intersectObjects(visibleParts.filter(shown),false)
+ const hits=raycaster.intersectObjects(allParts.filter(shown),false)
  return (hits.find(({object})=>!object.userData.ghost)??hits[0])?.object
 }
 function partAt(point){const object=hitAt(point);return object&&parts.get(object)}
@@ -1020,6 +1078,20 @@ function references(object){
   article:selectedWood.code,url:selectedWood.page,photo:selectedWood.thumbnail
  }]
  return object.refs.map(id=>refs[id])
+}
+// Photos of the cards come right after the scene and stay in the page, so a card opens at once and does not need the network.
+const photos=new Map()
+async function loadPhotos(){
+ const queue=[...new Set([...Object.values(refs),...woodCatalog.map(option=>({photo:option.thumbnail}))].map(ref=>ref.photo))].filter(url=>url&&!/^(data|blob):/.test(url)&&!photos.has(url))
+ let missed=false
+ await Promise.all([1,2,3,4].map(async()=>{
+  for(let url;url=queue.shift();)try{
+   const answer=await fetch(url);if(!answer.ok)throw Error(answer.status)
+   photos.set(url,URL.createObjectURL(await answer.blob()))
+   for(const image of card.querySelectorAll('img'))if(image.dataset.photo===url)image.src=photos.get(url)
+  }catch{missed=true}
+ }))
+ if(missed)setTimeout(loadPhotos,5000);else window.photosReady=true
 }
 function element(tag,text,parent=card){
  const node=document.createElement(tag)
@@ -1036,8 +1108,10 @@ function fillCard(id,anchor){
   const block=element('section','')
   if(ref.photo){
    const image=element('img','',block)
-   image.onload=()=>{if(image.isConnected){placeCard(anchor);lastGap=pointer?gapToCard(pointer):0}}
-   image.src=ref.photo;image.alt='Фото образца: '+ref.description
+   image.onload=()=>{image.hidden=false;if(image.isConnected){placeCard(anchor);lastGap=pointer?gapToCard(pointer):0}}
+   // No broken picture: the space stays empty until the photo arrives.
+   image.onerror=()=>{image.hidden=true}
+   image.dataset.photo=ref.photo;image.src=photos.get(ref.photo)??ref.photo;image.alt='Фото образца: '+ref.description
   }
   element('p',ref.description,block)
   if(ref.article)element('small','Артикул '+ref.article,block)
@@ -1118,13 +1192,17 @@ onblur=()=>{keys.clear();setInspecting(false)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)setInspecting(false)})
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)};b.onlostpointercapture=()=>keys.delete(b.dataset.k)})
 /*ACTIONS*/
+applyLight()
 $('#save').onclick=async()=>{
  const button=$('#save')
  button.disabled=true
  woodToggle.disabled=true
- const layer=xray;setXray('off')
+ finish()
+ const shownBefore=[...shownLayers];setSystems([])
  showWalls();mirror.visible=false;roof.visible=true;mirrorBackup.visible=true
  try{
+  const {GLTFExporter}=await import('three/examples/jsm/exporters/GLTFExporter.js')
+  showInsides(true)
   const data=await new GLTFExporter().parseAsync(model,{binary:true,maxTextureSize:4096})
   const link=document.createElement('a'),url=URL.createObjectURL(new Blob([data]))
   link.download='Erding-Pearl.glb';link.href=url;link.click()
@@ -1133,7 +1211,7 @@ $('#save').onclick=async()=>{
   console.error(error)
   button.textContent='Повторить GLB'
  }finally{
-  mirror.visible=true;mirrorBackup.visible=false;roof.visible=!topView&&!planView;if(planView)cutWalls(planNear);if(layer!=='off')setXray(layer);dirty=true
+  mirror.visible=true;mirrorBackup.visible=false;roof.visible=!topView&&!planView;setSystems(shownBefore);dirty=true
   button.disabled=false
   woodToggle.disabled=false
  }
@@ -1143,23 +1221,36 @@ function render(ms){
  const dt=Math.min(.05,(ms-prev)/1000);prev=ms
  if(keys.size&&!topView&&!planView){
  let u=(keys.has('d')-keys.has('a'))*dt,v=(keys.has('s')-keys.has('w'))*dt,p=camera.position
- p.x=T.MathUtils.clamp(p.x+Math.cos(yaw)*u+Math.sin(yaw)*v,-.79,p.z<-.54?-.015:.79)
- p.z=T.MathUtils.clamp(p.z+Math.cos(yaw)*v-Math.sin(yaw)*u,p.x>-.015?-.54:-1.26,.706);dirty=true}
+ p.x=T.MathUtils.clamp(p.x+Math.cos(yaw)*u+Math.sin(yaw)*v,-.79,p.z<-.54?-.102:.79)
+ p.z=T.MathUtils.clamp(p.z+Math.cos(yaw)*v-Math.sin(yaw)*u,p.x>-.102?-.54:-1.26,.706);dirty=true}
  animate(dt)
- if(dirty){R.render(scene,camera);dirty=false;pending=true}
+ if(dirty){R.render(scene,camera);if(shownLayers.size)callouts.draw(R,camera,shownLayers,[$('header').offsetHeight,$('footer').offsetHeight],takenByList());dirty=false;pending=true}
  inspect();hover()
  requestAnimationFrame(render)}
-view('Умывальник');render(0);$('#load').hidden=true
+view('Умывальник')
+// Shaders for the mirror, then for the screen. The driver compiles each set in parallel, the page stays responsive meanwhile.
+{
+ scene.updateMatrixWorld(true)
+ R.setRenderTarget(mirror.getRenderTarget());await R.compileAsync(scene,camera)
+ R.setRenderTarget(null);await R.compileAsync(scene,camera)
+}
+render(0);$('#load').hidden=true;$('#poster')?.remove();performance.mark('scene')
+workWhenIdle()
 // Hooks for the popup checks.
 window.partNames=()=>[...parts.values()]
+window.cardImages=id=>{fillCard(id,[0,0]);return [...card.querySelectorAll('img')]}
+window.leverTips=()=>{model.updateMatrixWorld(true);return doorLevers.map(o=>new T.Box3().setFromObject(o).min.y)}
+// Ends of a pipe on the drawing, by the start of its name.
+window.pipeEnds=name=>{let path;systems.traverse(o=>{if(o.name.startsWith(name))path??=o.geometry?.parameters?.path});return [0,1].map(t=>path.getPointAt(t).toArray())}
+window.callouts=()=>callouts.items.filter(item=>item.group?.visible).map(({title,rect})=>({title,rect:rect??[0,0,0,0]}))
 window.partAt=(x,y)=>document.elementFromPoint(x,y)===can?partAt([x,y]):undefined
-window.capture=(name,w,h,layer='off')=>{setXray(layer);view(name);settle();R.setPixelRatio(1);R.setSize(w,h,false);camera.aspect=w/h;camera.fov=fov;camera.updateProjectionMatrix();R.render(scene,camera);return can.toDataURL()}
-
+// A drawing keeps the size of its texts: a bigger picture is a sharper one.
+window.capture=(name,w,h,systems=[])=>{setSystems(systems);view(name);settle();const sharp=systems.length?Math.max(1,w/900):1;R.setPixelRatio(sharp);R.setSize(w/sharp,h/sharp,false);camera.aspect=w/h;camera.fov=fovFor(camera.aspect);camera.updateProjectionMatrix();R.render(scene,camera);if(shownLayers.size)callouts.draw(R,camera,shownLayers);return can.toDataURL()}
+window.act=(id,name='')=>act([...parts.keys()].find(mesh=>parts.get(mesh)===id&&mesh.name.includes(name)))
 // Capture a close-up of each wood surface for render and regression checks.
-window.setXray=setXray;window.act=(id,name='')=>act([...parts.keys()].find(mesh=>parts.get(mesh)===id&&mesh.name.includes(name)))
 window.captureWood=id=>{
  const w=264,h=338
- const mesh=model.getObjectByName(['Дверь • PS3143BW','PS3143BW • фасад до угла','PS3143BW • фасад под умывальником'][id])
+ const mesh=model.getObjectByName(['Скрытая дверь • ProfilDoors Invisible','PS3143BW • фасад до угла','PS3143BW • фасад под умывальником'][id])
  const cam=new T.OrthographicCamera(-w/2/density,w/2/density,h/2/density,-h/2/density,.001,1)
  const point=mesh.localToWorld(new V(0,id===0?.23:0,0))
  cam.quaternion.copy(mesh.getWorldQuaternion(new T.Quaternion()))
