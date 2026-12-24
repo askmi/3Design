@@ -7,7 +7,7 @@ const $=s=>document.querySelector(s), V=T.Vector3, pi=Math.PI, R=new T.WebGLRend
 document.body.prepend(R.domElement)
 R.toneMapping=T.ACESFilmicToneMapping
 R.toneMappingExposure=.89
-scene.background=new T.Color(0x39332f)
+const roomBackground=new T.Color(0x39332f);scene.background=roomBackground
 const env=new T.PMREMGenerator(R).fromScene(new RoomEnvironment(),.04)
 scene.environment=env.texture;scene.environmentIntensity=.225
 const tileMap=await new T.TextureLoader().loadAsync('data:image/jpeg;base64,TILE_DATA')
@@ -64,17 +64,23 @@ function oakMap(){
 }
 const tall=oakMap(),wide=tall,short=tall
 const mode={value:1}
+// Openings in the finish: the flush box in its wall and the drums of both machines (x, y, radius, front z).
+const holeMin={value:new V(9,9,9)},holeMax={value:new V(9,9,9)},drums={value:[new T.Vector4(9,9,0,9),new T.Vector4(9,9,0,9)]}
 function mat(color,roughness=.5,metalness=0,props={}){
  const m=new T.MeshStandardMaterial({color,roughness,metalness,...props})
  m.onBeforeCompile=s=>{
- s.uniforms.ledLevel=mode
+ Object.assign(s.uniforms,{ledLevel:mode,holeMin,holeMax,drums})
  s.vertexShader='varying vec3 roomPos;\n'+s.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nroomPos=(modelMatrix*vec4(transformed,1.)).xyz;')
  s.fragmentShader=`varying vec3 roomPos;
  uniform float ledLevel;
+ uniform vec3 holeMin,holeMax;
+ uniform vec4 drums[2];
  float sq(float a){return a*a;}
  float fade(float d,float r){return exp(-abs(d)/r);}
  float pool(vec2 p,vec2 sz){vec2 u=max(abs(p)-sz,0.);return exp(-dot(u,u));}
- `+s.fragmentShader.replace('#include <opaque_fragment>',`
+ `+s.fragmentShader.replace('#include <clipping_planes_fragment>',`
+ if(all(greaterThan(roomPos,holeMin))&&all(lessThan(roomPos,holeMax)))discard;
+ for(int i=0;i<2;i++)if(roomPos.z>drums[i].w&&roomPos.z<1.40&&distance(roomPos.xy,drums[i].xy)<drums[i].z)discard;`).replace('#include <opaque_fragment>',`
  vec3 p=roomPos;float x=p.x,y=p.y,z=p.z;
  float side=.913-abs(x), rear=min(1.45-z,abs(z+(x>.087?.600:1.402))), top=2.6-y;
  float ao=1.-.36*fade(y,.08)-.21*fade(top,.11)-.21*fade(side,.085)-.18*fade(rear,.09);
@@ -96,7 +102,7 @@ function mat(color,roughness=.5,metalness=0,props={}){
 
 
  if(y<.03)ao*=1.-.53*exp(-sq((x-.512)/.20)-sq((z+.40)/.26));
- if(z>.74 && z<.90 && y<.852)ao*=1.-.61*fade(y-.852,.038);
+ if(z>.74 && z<.90 && y<.852 && abs(x)<.908)ao*=1.-.61*fade(y-.852,.038);
  if(z>1.24 && y>1.12 && abs(x)<.613)ao*=1.-.22*fade(y-1.12,.085)*smoothstep(1.26,1.45,z);
  if(z< -1.23 && y>.7 && y<1.07)ao*=1.-.34*exp(-sq((x+.513)/.051)-sq((y-.914)/.067))-.34*exp(-sq((x+.372)/.051)-sq((y-.914)/.067));
  if(z>1.3 && abs(x)>.624 && y>1.1165)ao*=1.-.26*smoothstep(1.30,1.43,z);
@@ -104,8 +110,8 @@ function mat(color,roughness=.5,metalness=0,props={}){
  if(y<.011)ao*=1.-.32*fade(z+.6,.051)*smoothstep(.0,.06,x);
  if(x<-.91)ao*=1.-.41*exp(-sq((z-.025)/.19)-pow(abs(y-1.224)/.77,10.));
  float gl=0.;
- if(z>1.4499 && y>=2.5399 && abs(x)<.613)gl+=1.5*fade(y-2.583,.036);
- if(y>2.596 && z>1.10)gl+=.5*fade(z-1.45,.087)*(1.-smoothstep(.59,.64,abs(x)));
+ if(z>1.2995 && y>2.6005 && abs(x)<.6135)gl+=1.2*fade(2.72-y,.10);
+ if(z>1.30 && y>1.1165 && y<2.6005 && abs(x)>.6125 && abs(x)<.6135)gl+=1.05*fade(2.72-y,.42);
  if(niche)gl+=1.72*fade(1.39-y,.102)*smoothstep(1.065,1.095,y)*(1.-smoothstep(1.385,1.393,y));
  if(z>1.3005 && abs(x)>.624 && y>1.1165){float h=mod(2.608-y,.4941666667);gl+=fade(h,.155)*smoothstep(1.30,1.365,z);}
  if(abs(x)>.91)gl+=.46*fade(top,.53)*(fade(z-.82,.38)+fade(z+.85,.38));
@@ -149,14 +155,31 @@ function box(x,y,z,w,h,d,m=stone,r=0){
  }
  return mesh(geo,m,x,y,z)}
 function rod(x,y,z,r,h,m=black,axis='y',rt=r){let o=mesh(new T.CylinderGeometry(rt,r,h,48),m,x,y,z);if(axis==='z')o.rotation.x=pi/2;if(axis==='x')o.rotation.z=pi/2;return o}
-function pipe(points,r,m=black){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new V(...p))),48,r,14,false),m,0,0,0)}
+function pipe(points,r,m=black,segments=48){return mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new V(...p))),segments,r,14,false),m,0,0,0)}
+// Moving things: t runs 0..1 towards target, apply(eased t) poses them.
+const mechanisms={}
+function mechanism(id,apply,seconds=.9){mechanisms[id]={t:0,target:0,apply,seconds}}
+function hinge(x,y,z,meshes){
+ const o=new T.Group();o.position.set(x,y,z);meshes[0].parent.add(o)
+ for(const mesh of meshes){mesh.position.sub(o.position);o.add(mesh)}
+ return o
+}
+// Surfaces inside openings use plain materials, the shared finish shader would cut them away.
+const plain=(color,roughness=.6,metalness=0,props={})=>new T.MeshStandardMaterial({color,roughness,metalness,...props})
 function pin(x,y,z,r=.035,lever=.071){rod(x,y,z+.004,r+.013,.008,black,'z');rod(x,y,z+.033,r,.058,black,'z');if(lever)rod(x,y-lever*.53,z+.054,.005,lever)}
 function wall(w,h,x,y,z){box(x,y,z-.013,w,h,.02,grout)
  for(let u=0;u<w-.002;u+=1.2)for(let v=0;v<h-.002;v+=.6){let a=Math.min(1.2,w-u),b=Math.min(.6,h-v);box(x-w/2+u+a/2,y-h/2+v+b/2,z-.004,a-.0016,b-.0016,.008)}}
 part='ceiling'
 const roof=group('Потолок')
 const gun=mat(0x776f68,.36,.67,{envMapIntensity:1.65});gun.name='DeRicci • Dark Gun Metal'
-box(0,2.635,.024,1.88,.07,2.9,white)
+// The ceiling stops 150 mm before the mirror. The mirror runs 115 mm up into the recess.
+box(0,2.635,-.063,1.88,.07,2.726,white).name='Парящий потолок'
+for(const side of [-1,1])box(side*.7765,2.66,1.387,.327,.12,.174,white)
+box(0,2.6608,1.29,1.226,.1184,.02,white).name='Край ниши над зеркалом'
+box(0,2.725,1.375,1.226,.01,.15,white).name='Верх ниши над зеркалом'
+// A 40 mm lip hides the strip from the room and from the mirror.
+box(0,2.603,1.315,1.2256,.006,.03,white);box(0,2.62,1.327,1.226,.04,.006,white)
+box(0,2.612,1.312,1.212,.008,.012,led).name='Скрытая подсветка над зеркалом'
 for(let x of [-.55,.55])for(let z of [x<0?-.875:-.32,.84])as('ceiling-light',()=>{rod(x,2.595,z,.057,.01,white);parts.set(rod(x,2.588,z,.043,.005,led),'ceiling-light')})
 part='floor-tile'
 group('Пол • Erding Pearl')
@@ -168,16 +191,16 @@ for(let i=0;i<2;i++)for(let j=0;j<5;j++){
 box(.0435,-.011,-.9785,.0855,.022,.7555)
 part='wall-tile'
 box(.501,1.3,-.869,.824,2.6,.038,stone)
-box(.906,1.24,-.676,.014,.303,.159,stone)
+box(.905,1.2385,-.676,.012,.300,.159,stone)
 group('Боковая стена душа и колонна ≈290 мм')
 box(.1355,1.3,-1.279,.093,2.6,.782)
-as('wc-cabinet',()=>box(.096,1.994,-.738,.014,1.208,.220,noce))
-box(.088,1.3,-1.001,.002,2.6,.802,stone).name='Торец инсталляции • перепад 802 мм'
+as('wc-cabinet',()=>box(.0925,1.994,-.738,.007,1.208,.220,noce))
+box(.088,1.3,-1.0014,.002,2.6,.8012,stone).name='Торец инсталляции • перепад 802 мм'
 box(.103,1.24,-.672,.030,.300,.144,stone,.0009).name='Перегородка между нишами • 30 мм'
 box(-.768,1.3,-1.536,.290,2.6,.268)
 group('Душ • 1000 мм',.097,0,-1.534)
 box(-.365,1.3,-.068,.710,2.6,.136)
-box(-.365,.545,.066,.710,1.09,.132);box(-.365,1.995,.066,.71,1.21,.132)
+box(-.365,.545,.065,.710,1.09,.134);box(-.365,1.995,.065,.71,1.21,.134)
 box(-.365,1.384,.11,.697,.009,.012,led)
 part='shower-drain'
 // Full 1000 mm between the two returns. Grate level is flush with tile.
@@ -197,43 +220,65 @@ part='overhead-shower'
 rod(-.51,2.295,.14,.045,.018,black,'z');pipe([[-.51,2.295,.14],[-.51,2.295,.475],[-.51,2.28,.526],[-.51,2.21,.54]],.011)
 rod(-.51,2.202,.54,.164,.018);rod(-.51,2.19,.54,.151,.008,mix)
 for(let j=1;j<7;j++)for(let i=0;i<j*6;i++)rod(-.51+.022*j*Math.sin(i*pi/3/j),2.185,.54+.022*j*Math.cos(i*pi/3/j),.0022,.003)
-const pitchControl=.141, centerControl=-.469
-part='shower-mixer'
-pin(centerControl-pitchControl,.946,.132,.033,0);pin(centerControl,.946,.132,.033,.047)
-function wand(x,y,z,h){
- const small=h<.2, L=small?.468:.590, r=small?.0058:.0068
- const title=small?'Гигиенический душ':'Ручной душ'
- rod(x,y,z+.005,.031,.010,black,'z').name=title+' • единый вывод и держатель'
- rod(x,y,z+.042,.020,.072,black,'z')
- rod(x,y,z+.076,.019,.038)
- rod(x,y+h*.31,z+.076,.013,h)
- rod(x,y-h*.19-.010,z+.076,.011,.024,jet)
- rod(x,y-.028,z+.031,.011,.027,jet)
- const a=y-h*.19-.021
- pipe([[x,a,z+.076],[x+.003,a-.048,z+.078],[x+.041,y-L*.54,z+.108],[x+.050,y-L+.065,z+.113],[x,y-L,z+.094],[x-.052,y-L+.066,z+.07],[x-.044,y-L*.51,z+.039],[x-.002,y-.092,z+.032],[x,y-.04,z+.031]],r).name=title+' • шланг к держателю'
- if(small){
- rod(x,y+h*.79,z+.089,.015,.049,black,'z')
- box(x,y+.083,z+.060,.013,.068,.008,black,.002).rotation.x=-.13
- }else{
- for(let i=0;i<12;i++)for(let dx of [-.004,0,.004])rod(x+dx,y+.116+i*.005,z+.089,.0008,.0015,jet,'z')
- }
+// DeRicci DE-530: 70 mm plates, 42 mm knobs, 100 mm pitch. Other sizes are scaled from the maker's drawing and photo.
+const showerPitch=.1,centerControl=-.469,showerY=.946,showerZ=.132
+function showerKnob(x,lever){
+ rod(x,showerY,showerZ+.00225,.035,.0045,black,'z');rod(x,showerY,showerZ+.0205,.021,.032,black,'z')
+ rod(x,showerY-.020-lever/2,showerZ+.0262,.004,lever)
 }
+part='shower-mixer'
+showerKnob(centerControl-showerPitch,.050);showerKnob(centerControl,.021)
 part='hand-shower'
-wand(centerControl+pitchControl,.946,.132,.246)
+{
+ const x=centerControl+showerPitch,y=showerY,z=showerZ,axis=z+.0525,bottom=y+.012,top=bottom+.208
+ rod(x,y,z+.00225,.035,.0045,black,'z').name='Ручной душ • вывод и держатель'
+ rod(x,y,z+.0235,.0155,.038,black,'z');rod(x,y,axis,.010,.024,black,'z');rod(x,y,z+.0665,.0155,.005,black,'z')
+ rod(x,y-.0235,z+.031,.0105,.023)
+ rod(x,(bottom+top)/2,axis,.012,top-bottom).name='Ручной душ • цилиндрическая лейка'
+ rod(x,bottom-.010,axis,.0085,.022)
+ for(let row=0;row<12;row++)for(let i=-2;i<=2;i++){
+  const a=i*.27,o=rod(x+.0128*Math.sin(a),top-.022-row*.0052,axis+.0128*Math.cos(a),.0009,.0032,jet,'z')
+  o.rotation.set(pi/2,0,-a)
+ }
+ pipe([[x,bottom-.018,axis],[x+.004,y-.07,axis+.002],[x+.036,y-.32,z+.056],[x+.042,y-.50,z+.055],[x+.030,y-.565,z+.051],[x,y-.59,z+.046],[x-.030,y-.565,z+.040],[x-.042,y-.50,z+.036],[x-.036,y-.32,z+.031],[x-.004,y-.09,z+.031],[x,y-.034,z+.031]],.0068,black,140).name='Ручной душ • шланг'
+}
 for(let o of g.children.slice(startShower))o.material=gun
 part='wall-tile'
 group('Инсталляция и шкаф • фасад 826 мм',-.01,0,-.91)
 box(.511,.545,.185,.824,1.09,.25);box(.511,1.239,.113,.824,.298,.106)
 part='wc-cabinet'
-box(.511,1.994,.17,.824,1.208,.22,dark);box(.511,2.598,.17,.824,.004,.22,noce)
-for(let x of [.3035,.7165])box(x,1.995,.295,.410,1.202,.03,noce,.0015).name='PS3143BW • фасад до угла'
-box(.51,1.995,.295,.003,1.202,.029,black)
+box(.511,2.598,.17,.7955,.004,.22,dark);box(.511,1.393,.17,.7955,.006,.22,dark)
+for(const [x,w] of [[.1095,.007],[.916,.014]])box(x,1.994,.17,w,1.208,.22,dark)
+{
+ const [left,right]=[.3035,.7165].map(x=>box(x,1.995,.295,.410,1.202,.03,noce,.0015))
+ left.name=right.name='PS3143BW • фасад до угла'
+ const a=hinge(.0985,0,.310,[left,box(.51,1.995,.295,.003,1.202,.029,black)]),b=hinge(.9215,0,.310,[right])
+ mechanism('wc-cabinet',t=>{a.rotation.y=-1.75*t;b.rotation.y=1.52*t})
+}
 box(.518,1.382,.27,.774,.008,.011,led)
 part='flush-plate'
 box(.522,.95,.309,.233,.112,.006,mix).name='Кнопка смыва • ось GSI'
-box(.481,.95,.312,.145,.106,.005);box(.596,.95,.312,.079,.106,.005)
+for(const [x,w,name] of [[.481,.145,'Большой смыв'],[.596,.079,'Малый смыв']]){
+ const button=box(x,.95,.3142,w,.106,.007,stone,.0008),out=button.position.z;button.name=name
+ button.userData.key='key: '+name;button.userData.springs=true
+ mechanism(button.userData.key,t=>{button.position.z=out-.0050*t},.10)
+}
 part='hygienic-shower'
-wand(.240,.728,.31,.157)
+function hygienicShower(x,y,z,h){
+ const L=.468,title='Гигиенический душ'
+ rod(x,y,z+.005,.031,.010,black,'z').name=title+' • единый вывод и держатель'
+ rod(x,y,z+.042,.020,.072,black,'z')
+ rod(x,y,z+.076,.019,.038)
+ const hand=[rod(x,y+h*.31,z+.076,.013,h)]
+ rod(x,y-h*.19-.010,z+.076,.011,.024,jet)
+ rod(x,y-.028,z+.031,.011,.027,jet)
+ const a=y-h*.19-.021
+ pipe([[x,a,z+.076],[x+.003,a-.048,z+.078],[x+.041,y-L*.54,z+.108],[x+.050,y-L+.065,z+.113],[x,y-L,z+.094],[x-.052,y-L+.066,z+.07],[x-.044,y-L*.51,z+.039],[x-.002,y-.092,z+.032],[x,y-.04,z+.031]],.0058).name=title+' • шланг к держателю'
+ hand.push(rod(x,y+h*.79,z+.089,.015,.049,black,'z'))
+ box(x,y+.083,z+.060,.013,.068,.008,black,.002).rotation.x=-.13
+ const swivel=hinge(x,0,z+.076,hand);mechanism('hygienic-shower',t=>{swivel.rotation.y=1.15*t},.45)
+}
+hygienicShower(.240,.728,.31,.157)
 // Factory geometry of the Pura 50, with the Ardesia colour from GSI's material selector.
 const ardesia=mat(0x3c3c3b,.42,.035),seat=mat(0x373736,.39,.04)
 ardesia.name='GSI • Ardesia Matt 881626';seat.name='Pura • Ardesia'
@@ -241,51 +286,117 @@ const wcBytes=Uint8Array.from(atob('PURA_DATA'),c=>c.charCodeAt(0))
 const wcBuf=await new Response(new Blob([wcBytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 part='toilet'
 group('GSI Pura 881626 • 500 × 360 мм',.512,.40,-.60)
+const wcMeshes=[]
 for(let i=0;i<wcBuf.byteLength;){
  const [id,n,k]=new Uint32Array(wcBuf,i,3);i+=12
  const geo=new T.BufferGeometry()
  for(const name of ['position','normal']){geo.setAttribute(name,new T.BufferAttribute(new Float32Array(wcBuf,i,3*n),3));i+=12*n}
  geo.setIndex(new T.BufferAttribute(new Uint32Array(wcBuf,i,k),1));i+=4*k
- mesh(geo,[chrome,seat,jet,ardesia,mat(0x242424,.14,.06)][id],0,0,0).name=['Петли','Сиденье и крышка','Буфер','Чаша Pura','Глазурь'][id]
+ wcMeshes.push(mesh(geo,[chrome,seat,jet,ardesia,mat(0x242424,.14,.06)][id],0,0,0))
+ wcMeshes.at(-1).name=['Петли','Сиденье и крышка','Буфер','Чаша Pura','Глазурь'][id]
+}
+{
+ const lid=hinge(0,.024,.063,[wcMeshes[1],wcMeshes[2]]);wcMeshes[1].name='Крышка'
+ mechanism('toilet',t=>{lid.rotation.x=-1.72*t},1.1)
 }
 part='paper-holder'
-group('Справа от GSI • бумага и ёршик',.814,0,-.6)
-box(0,.516,.0003,.155,.837,.003,black,.0014)
-box(0,.391,.002,.151,.583,.003,stone,.0014).name='Скрытый отсек ёршика'
-box(0,.809,.002,.151,.245,.003,stone,.0014).name='Скрытый держатель бумаги'
-box(0,.918,.004,.118,.009,.006,dark,.002)
-box(0,.863,.012,.104,.11,.002,white).rotation.x=-.116
+// 155 × 560 mm flush box: paper at 700 mm, within reach when seated; the brush part starts 190 mm above the floor.
+const paperHolder=group('Гигиенический бокс • 155 × 560 мм')
+for(const x of [-.0765,.0765])box(x,.470,.0008,.002,.56,.0024,black)
+for(const y of [.191,.6175,.749])box(0,y,.0008,.151,.002,.0024,black)
+{
+ const steel=plain(0x4a4744,.45,.35,{side:T.DoubleSide}),paper=plain(0xf6f1e8,.95),deep=.098
+ for(const x of [-.0745,.0745])box(x,.470,-deep/2-.0003,.0015,.553,deep,steel)
+ for(const y of [.1935,.6175,.7465])box(0,y,-deep/2-.0003,.1475,.0015,deep,steel)
+ box(0,.470,-deep,.149,.553,.0015,steel)
+ rod(0,.684,-.050,.045,.095,paper,'x').name='Рулон';rod(0,.684,-.050,.018,.097,plain(0xb9a88f),'x');rod(0,.684,-.050,.007,.146,plain(0x191817,.35,.4),'x')
+ const ink=plain(0x191817,.4,.3)
+ rod(0,.252,-.050,.036,.115,ink).name='Стакан ёршика';rod(0,.420,-.050,.006,.24,ink);rod(0,.548,-.050,.0095,.05,ink)
+ const lower=hinge(0,.192,.002,[box(0,.404,.002,.151,.424,.003,stone,.0014)])
+ box(0,.6835,.002,.151,.129,.003,stone,.0014).name='Дверца бумаги • 129 мм';box(0,.734,.004,.118,.009,.006,dark,.002)
+ lower.children[0].name='Дверца ёршика • 424 мм'
+ const sheet=box(0,.694,.009,.104,.078,.002,white);sheet.rotation.x=-.09
+ // Hinged along the bottom edge, tilts towards the user by 40 degrees.
+ mechanism('paper-holder',t=>{lower.rotation.x=40*pi/180*t},.7)
+}
+const paperHolderPlaces={toilet:[.814,-.6,0],side:[.913,-.047,-pi/2]} // the side place is under the fan switch, on its axis
+function placePaperHolder(place){
+ const [x,z,angle]=paperHolderPlaces[place]
+ paperHolder.position.set(x,0,z);paperHolder.rotation.y=angle
+ const w=.0755,deep=.1,skin=.0002
+ if(angle){holeMin.value.set(x-skin,.192,z-w);holeMax.value.set(x+deep,.748,z+w)}
+ else{holeMin.value.set(x-w,.192,z-deep);holeMax.value.set(x+w,.748,z+skin)}
+}
+placePaperHolder('side')
+// Square neck at the door that flattens into a thin lever through a soft bend; y points away from the door.
+function sputnik(){
+ const rows=[],row=(ox,oy,ix,iy,h)=>rows.push([ox,oy,ix,iy,h])
+ for(let k=0;k<=10;k++){const d=.031*k/10;row(0,d,.0214,d,.0114-.0060*T.MathUtils.smoothstep(d,-.004,.033))}
+ for(let k=1;k<=16;k++){const a=k/16*pi/2;row(.030*(1-Math.cos(a)),.031+.031*Math.sin(a),.033-.0116*Math.cos(a),.031+.0104*Math.sin(a),.0045+.0009*(1-k/16)**2)}
+ for(const x of [.05,.08,.11,.1285])row(x,.062,x,.0414,.0045)
+ row(.1297,.0614,.1297,.0420,.0040);row(.1300,.0600,.1300,.0434,.0028)
+ const around=[],corner=.0016,at=[],index=[]
+ for(const [u,v] of [[1,1],[-1,1],[-1,-1],[1,-1]])for(let k=0;k<=4;k++){const a=(u>0?(v>0?0:1.5):(v>0?.5:1))*pi+k/4*pi/2;around.push([u,v,Math.cos(a)-u,Math.sin(a)-v])}
+ const n=around.length
+ for(const [ox,oy,ix,iy,h] of rows){
+  const cx=(ox+ix)/2,cy=(oy+iy)/2,half=Math.hypot(ox-ix,oy-iy)/2,ux=(ox-ix)/2/half,uy=(oy-iy)/2/half
+  for(const [u,v,du,dv] of around){const a=u*half+du*corner;at.push(cx+ux*a-.0107,cy+uy*a,v*h+dv*corner)}
+ }
+ for(let r=0;r<rows.length-1;r++)for(let k=0;k<n;k++){const a=r*n+k,b=r*n+(k+1)%n;index.push(a,b,a+n,b,b+n,a+n)}
+ const last=(rows.length-1)*n;for(let k=1;k<n-1;k++)index.push(last,last+k,last+k+1)
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(at,3));geo.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(at.length/3*2),2))
+ geo.setIndex(index);geo.computeVertexNormals();return geo
+}
 part='wall-tile'
 group('Дверь 700 и встроенный держатель',.913,0,0,-pi/2)
 wall(.7,2.6,-.25,1.3,0);wall(.65,2.6,1.125,1.3,0);wall(.7,.32,.45,2.44,0)
-for(let x of [.10,.80])box(x,1.14,-.068,.012,2.28,.14)
-box(.45,2.276,-.068,.7,.015,.14)
-box(.45,-.01,-.068,.70,.02,.14)
+for(let x of [.10,.80])box(x,1.141,-.068,.012,2.278,.14)
+box(.45,2.276,-.068,.688,.015,.14)
+box(.45,-.01,-.0692,.70,.02,.1376)
 part='door'
-box(.45,1.133,-.14,.70,2.28,.04,dark);box(.45,1.137,-.122,.680,2.26,.04,doorNoce,.003).name='Дверь • PS3143BW'
-part='door-handle'
-box(.721,1.012,-.086,.035,.045,.031,black,.005);box(.669,1.012,-.054,.126,.016,.047,black,.005)
+{
+ const leaf=[box(.45,1.133,-.14,.70,2.28,.04,dark),box(.45,1.137,-.122,.680,2.26,.04,doorNoce,.003)]
+ leaf[1].name='Дверь • PS3143BW'
+ // Morelli SPUTNIK-SM, black: lever 130 mm long and 9 mm thick, 25 × 25 × 2 mm plate, sizes by the maker's drawing.
+ const metal=mat(0x56565a,.30,.88,{envMapIntensity:1.7}),leverShape=sputnik()
+ leaf.push(...as('door-handle',()=>[[-.102,1],[-.160,-1]].flatMap(([z,out])=>{
+  const plate=box(.745,1.012,z+out*.001,.025,.025,.002,metal,.0004),bar=mesh(leverShape,metal,.745,1.012,z+out*.0018)
+  bar.rotation.set(out*pi/2,pi,0)
+  return [plate,bar]
+ })))
+ // Hinges at the WC side, the leaf opens into the hallway: sheet 3 of the technical project.
+ const door=hinge(.10,0,-.16,leaf)
+ mechanism('door',t=>{door.rotation.y=1.62*t;hall.visible=t>0&&!planView},1.2)
+}
 
 
 
 
 
 
+const trim=mat(0x64574d,.54)
+// Keys only click: a rocker stays tilted one way or the other, a push button sinks and comes back. Nothing else reacts.
+const tilt=4.6*pi/180
+function rocker(key){
+ const id=key.userData.key='key: '+key.name
+ key.rotation.x=tilt;mechanism(id,t=>{key.rotation.x=tilt*(1-2*t)},.11)
+}
+// One outline around the whole block. Inside it only seams separate the plates.
+function electricBlock(w,plates){
+ const seam=.0012
+ box(0,0,.001,w,.084,.003,trim,.001).name='Рамка'
+ for(const [x,width,name] of plates){
+  const key=name.startsWith('Клавиша'),plate=box(x,0,key?.0031:.0023,width-seam,.084-2*seam,key?.007:.004,stone,.0005);plate.name=name
+  if(key)rocker(plate)
+ }
+}
 part='switches'
 group('Электрика • справа от двери',.913,1.091,1.016,-pi/2)
-const trim=mat(0x64574d,.54),ceramic=mat(0xd1bda7,.49)
-box(0,0,.001,.221,.084,.003,trim,.001)
-box(0,0,.0028,.218,.081,.003,stone,.001).name='Рамка из Erding Pearl'
-for(let x of [-.071]){
- box(x,0,.0046,.064,.066,.002,trim,.001)
- box(x,0,.006,.061,.063,.003,stone,.001).rotation.x=-.04
-}
-for(let x of [0,.071]){
- rod(x,0,.005,.026,.002,trim,'z').name='Розетка '+(x===0?1:2);rod(x,0,.006,.024,.002,ceramic,'z')
- rod(x,0,.007,.020,.001,trim,'z');rod(x,0,.0079,.0185,.001,ceramic,'z')
- for(let dx of [-.0095,.0095])rod(x+dx,0,.0085,.0025,.001,jet,'z')
- for(let dy of [-.017,.017])box(x,dy,.009,.005,.003,.002,chrome)
-}
+electricBlock(.221,[[-.0912,.0364,'Клавиша • основной свет'],[-.0548,.0364,'Клавиша • подсветка'],[0,.0732,'Розетка 1'],[.0732,.0732,'Розетка 2']])
+for(const x of [0,.0732])for(const dx of [-.0095,.0095])rod(x+dx,0,.0043,.0026,.0006,jet,'z')
+part='vent-switch'
+group('Вентиляция • слева от двери',.913,1.091,-.047,-pi/2)
+electricBlock(.084,[[0,.0828,'Клавиша • вентиляция']])
 part='wall-tile'
 group('Полотенцесушитель • 1500 мм',-.913,0,.024,pi/2)
 wall(2.852,2.6,0,1.3,0)
@@ -294,21 +405,23 @@ for(let x of [-.104,.006,.116]){
  for(let y of [.590,1.858]){rod(x,y,.035,.012,.07,chrome,'z');rod(x,y,.005,.032,.01,chrome,'z')}
  rod(x,1.224,.082,.019,1.50,chrome).name='Штанга 1500 мм';rod(x,1.781,.125,.006,.065,chrome,'z');rod(x,1.781,.158,.011,.005,chrome,'z')
 }
+// Hand-made unglazed ceramics on the shelves: clay, desert sand and terracotta, all warm.
+const clays=[0xc09a80,0xd8b698,0xa98068].map(color=>mat(color,.97,0,{map:tileMap,bumpMap:tileMap,bumpScale:.006,side:T.DoubleSide}))
+const bronze=mat(0x6f5a48,.45,.7),straw=mat(0xc9a673,.9)
+function vessel(x,y,z,profile,m){
+ const curve=new T.SplineCurve(profile.map(([r,h])=>new T.Vector2(r,h)))
+ const points=[new T.Vector2(0,0),...curve.getPoints(profile.length*8)].map(p=>new T.Vector2(Math.max(0,p.x),Math.max(0,p.y)))
+ return mesh(new T.LatheGeometry(points,64),m,x,y,z)
+}
 // The mirror and both shelving bays share the finished wall plane z=1.450.
 const shelfDepth=.150, worktopDepth=.600, tileThickness=.0105, halfMirror=.613
 const worktopHeight=.916, worktopUnderside=.852, shelfBottom=.30
 const bayWidth=.913-halfMirror-tileThickness
 part='wall-tile'
 group('Умывальник • стена зеркала',0,0,1.45,pi)
-const sill=1.1175,ceiling=2.600,cove=.060,shelfT=.018,pitchShelf=(ceiling-sill)/3
-const mirrorTop=ceiling-cove,mirrorH=mirrorTop-sill,mirrorY=(mirrorTop+sill)/2
-wall(1.826,mirrorTop,0,mirrorTop/2,0)
-for(let side of [-1,1])box(side*(.913+halfMirror)/2,ceiling-cove/2,-.006,.913-halfMirror,cove,.012)
-box(0,ceiling-cove/2,-.044,2*halfMirror,cove,.008,stone).name='Ниша над зеркалом • 60 мм'
-box(0,mirrorTop+.001,-.020,2*halfMirror,.002,.04,stone)
-box(0,2.597,-.020,2*halfMirror,.006,.041,white)
-box(0,2.59,-.003,2*halfMirror,.020,.006,stone)
-box(0,2.58,-.014,1.212,.005,.008,led).name='Скрытая подсветка над зеркалом'
+const sill=1.1175,ceiling=2.600,shelfT=.018,pitchShelf=(ceiling-sill)/3
+const mirrorTop=2.715,mirrorH=mirrorTop-sill,mirrorY=(mirrorTop+sill)/2
+wall(1.826,ceiling,0,ceiling/2,0)
 part='mirror'
 box(0,mirrorY,.0035,1.224,mirrorH,.007,black)
 const mirror=new Reflector(new T.PlaneGeometry(1.216,mirrorH-.008),{color:0x777673,textureWidth:1536,textureHeight:1536,clipBias:.001,multisample:0})
@@ -332,15 +445,25 @@ for(const sign of [-1,1]){
  box(x,base+pitchShelf-.002,.115,bayWidth-.012,.004,.008,led).name=j===3?'Свет в потолке':'Подсветка полки'
  const a=base+shelfT
  as('shelf-decor',()=>{
+ const z=.075
  if(j===1){
- rod(x,a+.044,.075,.063,.088,black,'y',.058)
- if(sign===-1){for(let i=0;i<14;i++){let t=i*2.4;let o=mesh(new T.SphereGeometry(1,16,10),mat(i%2?0x536029:0x384224),x+Math.sin(t)*.027,a+.093+i*.002,.075+Math.cos(t)*.027);o.scale.set(.018,.048,.012);o.rotation.set(Math.cos(t)*.93,t,.82)}}else rod(x,a+.093,.075,.064,.012,jet)
+ // Planter with soil on the left, an open rounded bowl on the right.
+ if(sign<0){
+ vessel(x,a,z,[[.044,0],[.053,.012],[.060,.050],[.0625,.086],[.0615,.0885],[.0575,.086],[.055,.070]],clays[0]);rod(x,a+.070,z,.055,.004,mat(0x4a3426,1))
+ for(let i=0;i<14;i++){let t=i*2.4;let o=mesh(new T.SphereGeometry(1,16,10),mat(i%2?0x536029:0x384224),x+Math.sin(t)*.027,a+.093+i*.002,z+Math.cos(t)*.027);o.scale.set(.018,.048,.012);o.rotation.set(Math.cos(t)*.93,t,.82)}
+ }else vessel(x,a,z,[[.030,0],[.046,.010],[.062,.040],[.064,.062],[.056,.088],[.050,.096],[.046,.094],[.052,.080],[.058,.058],[.050,.022],[0,.012]],clays[1])
  }else{
- let b=x-.047*sign
- rod(b,a+.079,.075,.043,.154,j==2?amber:black,'y',.042);rod(b,a+.16,.075,.04,.024,black,'y',.019);rod(b,a+.185,.075,.015,.035)
- if(j===2){rod(b,a+.21,.075,.006,.025);box(b+.015,a+.223,.075,.059,.008,.014,black,.003)}
- if(j===3&&sign>0)for(let k=-3;k<=3;k++)rod(b+k*.011,a+.273,.075,.0016,.183).rotation.z=-k*.115
- rod(x+.061*sign,a+.047,.075,.045,.094,black)
+ const b=x-.047*sign
+ if(j===2){
+ vessel(b,a,z,[[.036,0],[.043,.008],[.0445,.060],[.043,.125],[.034,.148],[.019,.158],[.018,.166],[0,.166]],clays[1])
+ rod(b,a+.173,z,.013,.014,bronze);rod(b,a+.195,z,.0045,.034,bronze);box(b+.013,a+.212,z,.048,.008,.012,bronze,.003)
+ vessel(x+.061*sign,a,z,[[.036,0],[.041,.006],[.0435,.050],[.0425,.092],[.0405,.093],[.0395,.088],[.040,.050],[.034,.010],[0,.008]],clays[2])
+ }else{
+ // Tall narrow-necked vase and a low round one.
+ vessel(b,a,z,[[.028,0],[.040,.014],[.048,.056],[.043,.104],[.024,.150],[.0155,.180],[.0185,.200],[.0165,.200],[.0135,.180],[.014,.150],[0,.120]],sign>0?clays[0]:clays[2])
+ if(sign>0)for(let k=-3;k<=3;k++)rod(b+k*.0125,a+.262,z,.0014,.200,straw).rotation.z=-k*.115
+ vessel(x+.061*sign,a,z,[[.024,0],[.038,.012],[.045,.040],[.038,.068],[.024,.080],[.021,.079],[.030,.066],[.036,.040],[0,.014]],sign>0?clays[2]:clays[1])
+ }
  }})}
 
 }
@@ -378,8 +501,18 @@ box(0,.875,.005,.608,.006,.010,black)
 part='vanity-shelf'
 group('Подвесная полка',0,0,1.45,pi).scale.set(.913,1,.7752)
 const frontHeight=worktopUnderside-shelfBottom
-box(0,shelfBottom+frontHeight/2,.386,.653,frontHeight,.718,shelfNoce,.002).name='Подвесная полка • просвет 300 мм'
-box(0,shelfBottom+frontHeight/2,.757,.655,frontHeight,.024,shelfNoce,.002).name='PS3143BW • фасад под умывальником'
+{
+ const y=shelfBottom+frontHeight/2,H=frontHeight,t=.018,linen=plain(0xb8a894,.9),inside=plain(0x8b7866,.7)
+ for(const x of [-1,1])box(x*(.653-t)/2,y,.386,t,H,.718,shelfNoce,.002).name='Подвесная полка • просвет 300 мм'
+ box(0,shelfBottom+t/2,.386,.653-2*t,t,.718,shelfNoce);box(0,y,.036,.62,H-.01,.016,inside)
+ const drawer=[box(0,y,.757,.655,H,.024,shelfNoce,.002)];drawer[0].name='PS3143BW • фасад под умывальником'
+ drawer.push(box(0,shelfBottom+.041,.40,.588,.012,.678,inside),box(0,shelfBottom+.13,.066,.588,.189,.012,inside))
+ for(const x of [-1,1])drawer.push(box(x*.300,shelfBottom+.13,.40,.012,.19,.68,inside))
+ for(let i=0;i<3;i++)drawer.push(box(-.16,shelfBottom+.064+i*.05,.52,.23,.044,.36,i%2?linen:plain(0xe9e1d6,.95),.018))
+ for(const [x,z,h,m] of [[.08,.60,.17,plain(0xa88a74,.9)],[.17,.62,.20,amber],[.24,.55,.14,plain(0xb99c82,.9)],[.12,.44,.15,plain(0xe6ddd0,.6)]])drawer.push(rod(x,shelfBottom+.04+h/2,z,.034,h,m),rod(x,shelfBottom+.052+h,z,.016,.026,black))
+ const slide=hinge(0,0,0,drawer)
+ mechanism('vanity-shelf',e=>{slide.position.z=e*.5},.8)
+}
 // Product photos supply the shapes and markings of the controls.
 const photoSet=await Promise.all(['WASH_DATA','DRY_DATA'].map(data=>new T.TextureLoader().loadAsync('data:image/png;base64,'+data)))
 const applianceBody=mat(0x646267,.94,0,{envMapIntensity:.14})
@@ -400,7 +533,144 @@ const applianceGlass=new T.MeshPhysicalMaterial({
  emissive:0xb5bdc5,emissiveMap:reflectionMap,emissiveIntensity:.18
 })
 applianceBody.name='Тёмный матовый корпус'
-applianceRim.name='Матовое обрамление люка'
+const hatchRim=plain(0x38373a,.78,0,{envMapIntensity:.14})
+// Drums follow the maker's pictures: dreame-l9-washer-drum-*, dreame-l9-dryer-*.
+// Height (metres) and shade come from one function, the slope goes to the normal map.
+function relief(w,h,sizeX,sizeY,at){
+ const height=new Float32Array(w*h),image=new ImageData(w,h),slope=new ImageData(w,h)
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const k=j*w+i,[up,shade]=at((i+.5)/w*sizeX,(1-(j+.5)/h)*sizeY),c=255*shade
+  height[k]=up;image.data.set([c,c,c,255],4*k)
+ }
+ const H=(i,j)=>height[Math.min(h-1,Math.max(0,j))*w+(i+w)%w]
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  const dx=(H(i-1,j)-H(i+1,j))*w/sizeX/2,dy=(H(i,j+1)-H(i,j-1))*h/sizeY/2,l=Math.hypot(dx,dy,1)
+  slope.data.set([(dx/l*.5+.5)*255,(dy/l*.5+.5)*255,(1/l*.5+.5)*255,255],4*(j*w+i))
+ }
+ const [map,normalMap]=[image,slope].map(data=>{
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;canvas.getContext('2d').putImageData(data,0,0)
+  const t=new T.CanvasTexture(canvas);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;return t
+ })
+ map.colorSpace=T.SRGBColorSpace
+ return {map,normalMap}
+}
+const step=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+const smax=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.max(a,b)+h*h*k/4}
+const dot2=(x,y,pitch,r)=>{ // a staggered grid of round holes
+ const row=Math.round(y/(pitch*.866)),u=x/pitch-(row&1)*.5;return Math.hypot((u-Math.round(u))*pitch,y-row*pitch*.866)<r
+}
+// Polished steel lives from what it reflects: soft bright fields next to dark ones, like in the maker's pictures.
+const steelRoom=(()=>{
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256
+ const c=canvas.getContext('2d'),sky=c.createLinearGradient(0,0,0,256)
+ for(const [at,colour] of [[0,'#d9dbdc'],[.38,'#a9acae'],[.56,'#6d7073'],[1,'#3a3c3e']])sky.addColorStop(at,colour)
+ c.fillStyle=sky;c.fillRect(0,0,512,256);c.filter='blur(14px)'
+ for(let i=0;i<8;i++){c.fillStyle=i%2?'#ffffff':'#17191a';c.fillRect(i*64+14,40,30,150)}
+ const t=new T.CanvasTexture(canvas);t.mapping=T.EquirectangularReflectionMapping;t.colorSpace=T.SRGBColorSpace;return t
+})()
+const drumSteel=(maps={},props={})=>plain(0xdcdfe1,.19,.95,{side:T.DoubleSide,vertexColors:true,envMap:steelRoom,envMapIntensity:1.05,...maps,...props})
+// Less light reaches the front lip and the far corners: the shade is baked into vertex colours.
+function shaded(geo,light){
+ const p=geo.attributes.position,c=[];for(let i=0;i<p.count;i++){const l=light(p.getX(i),p.getY(i),p.getZ(i));c.push(l,l,l)}
+ geo.setAttribute('color',new T.Float32BufferAttribute(c,3));return geo
+}
+function barrel(r,from,to,ax,ay,m,light){
+ const geo=new T.CylinderGeometry(r,r,from-to,120,12,true);geo.rotateX(pi/2)
+ return mesh(shaded(geo,(x,y,z)=>light((from-to)/2-z)),m,ax,ay,(from+to)/2)
+}
+function turned(points,ax,ay,z,m,light=()=>1){
+ const geo=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),120);geo.rotateX(pi/2)
+ return mesh(shaded(geo,light),m,ax,ay,z)
+}
+// A pressed lifter on the wall of the drum. Angle 0 is the bottom.
+function lifter(ax,ay,z,r,angle,length,height,width,m){
+ const geo=new T.PlaneGeometry(width,length,36,60),p=geo.attributes.position
+ for(let i=0;i<p.count;i++){
+  // A soft bell across with a wide round crest, both ends slope down smoothly.
+  const u=Math.abs(p.getX(i))/width*2,v=p.getY(i)/length+.5,ends=step(0,.30,1-v)*step(0,.22,v),bell=.5+.5*Math.cos(pi*Math.pow(u,1.15))
+  p.setXYZ(i,p.getX(i)*(.80+.20*ends),height*ends*bell-.0008,p.getY(i))
+ }
+ geo.computeVertexNormals()
+ const o=mesh(shaded(geo,(x,y)=>.55+.45*step(0,.7,y/height)),m,ax+r*Math.sin(angle),ay-r*Math.cos(angle),z);o.rotation.z=angle;return o
+}
+const washerR=.262,washerDepth=.314,rubberGrey=plain(0x55585b,.62,0,{side:T.DoubleSide,vertexColors:true,envMapIntensity:.35})
+function washerDrum(ax,ay,face){
+ // Door gasket with a fold, then the rolled front lip of the drum.
+ turned([[.186,.001],[.184,-.010],[.179,-.018],[.181,-.026],[.196,-.036],[.198,-.050],[.187,-.058],[.177,-.062],[.176,-.070],[.182,-.078]],ax,ay,face,rubberGrey,(x,y,z)=>.45+.55*step(-.075,0,z)).name='Манжета люка'
+ turned([[.186,-.080],[.188,-.076],[.193,-.077],[.215,-.086],[washerR,-.094]],ax,ay,face,drumSteel(),()=>.5)
+ const arc=2*pi*washerR/3,pitch=.0262
+ // Palm-shaped ribs on both sides of every lifter, holes sit in the creases.
+ const wall=relief(1152,660,arc,washerDepth,(x,z)=>{
+  const a=Math.abs(x-arc/2),b=Math.min(step(.006,.024,z),step(.006,.024,washerDepth-z))*step(.030,.044,a)
+  const p=(z+.150*Math.pow(a/(arc/2),.72))/pitch,f=p-Math.floor(p),rib=f<.8?Math.sin(pi*f/.8):0
+  const hole=b>.9&&Math.hypot((f-.9)*pitch,(a/.034+(Math.floor(p)&1)*.5-Math.round(a/.034+(Math.floor(p)&1)*.5))*.034)<.0021
+  return [.0036*rib*b-(hole?.002:0),hole?.10:1-.34*b*(f>.8?1:0)]
+ })
+ for(const t of [wall.map,wall.normalMap])t.repeat.set(3,1)
+ const front=face-.094,back=front-washerDepth
+ barrel(washerR,front,back,ax,ay,drumSteel(wall),d=>.50+.42*step(0,.12,d)-.22*step(.24,.314,d)).name='Барабан • нержавеющая сталь 540 мм'
+ const size=washerR*2
+ const plate=relief(1024,1024,size,size,(X,Y)=>{
+  const x=X-washerR,y=Y-washerR,r=Math.hypot(x,y),turn=(Math.atan2(y,x)/pi*180+270+720)%120-60
+  const u=r*Math.cos(turn*pi/180),v=Math.sqrt((r*Math.sin(turn*pi/180))**2+.0006)
+  const d=smax(r-.202,.036-(u*.866-v*.5),.045),inside=step(0,-.016,d),groove=step(-.007,-.002,d)*step(.005,.0005,d)
+  const hole=d<-.014&&r>.150&&r<.192&&dot2(Math.atan2(y,x)*.172,r,.0098,.0021)
+  const rim=step(.206,.212,r)*.004+step(.236,.242,r)*.004
+  return [-.011*inside+.006*step(-.03,-.10,d)+.008*Math.cos(Math.min(r/.2,1)*pi/2)*(1-inside)+rim-.004*groove,(hole?.06:1)*(1-.80*groove)*(1-.25*step(.225,.262,r))]
+ })
+ mesh(shaded(new T.CircleGeometry(washerR,96),()=>.80),drumSteel(plate,{roughness:.17}),ax,ay,back+.001).name='Задняя стенка барабана'
+ turned([[0,.016],[.012,.0155],[.022,.012],[.030,.005],[.034,0]],ax,ay,back+.002,drumSteel({},{roughness:.2}),()=>.85)
+ const holes=relief(256,1024,.095,washerDepth-.012,(x,z)=>{const u=x-.0475,hole=Math.abs(Math.abs(u)-.021)<.004&&z>.075&&z<.235&&Math.abs(z/.016-Math.round(z/.016))*.016<.0026&&Math.hypot(Math.abs(u)-.021,(z/.016-Math.round(z/.016))*.016)<.0026;return [hole?-.002:0,hole?.06:1]})
+ const small=drumSteel({},{roughness:.26,envMapIntensity:.9}),paddle=drumSteel(holes,{roughness:.26,envMapIntensity:.9})
+ for(let k=0;k<3;k++){
+  lifter(ax,ay,(front+back)/2,washerR,(2*k+1)*pi/3,washerDepth-.012,.058,.095,paddle).name='Лопасть барабана'
+  lifter(ax,ay,front-.075,washerR,2*k*pi/3,.130,.024,.062,small).name='Малая лопасть'
+ }
+}
+const dryerR=.276,dryerDepth=.455,dryerPlastic=plain(0x25272a,.58,0,{side:T.DoubleSide,envMapIntensity:.45})
+function dryerDrum(ax,ay,face){
+ rod(ax,ay,face-.021,.1865,.043,dryerPlastic,'z').geometry=new T.CylinderGeometry(.1865,.1865,.043,96,1,true)
+ // The front bulkhead with the arched opening, flat at the bottom where the filter stands.
+ const outline=Array.from({length:160},(_,i)=>{const a=i*pi/80;return new T.Vector2(.177*Math.cos(a),smax(.166*Math.sin(a),-.114,.03))})
+ const shape=new T.Shape().absarc(0,0,.187,0,2*pi);shape.holes.push(new T.Path(outline))
+ const bulkhead=new T.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:true,bevelSize:.004,bevelThickness:.004,bevelSegments:4,curveSegments:96})
+ mesh(bulkhead,dryerPlastic,ax,ay,face-.092).name='Передняя стенка камеры сушки'
+ // Lint filter: a perforated bar along the bottom of the opening.
+ const grille=relief(1024,256,.25,.0625,(x,y)=>{
+  const u=x-.125,v=y-.031,handle=Math.abs(u)<.030&&Math.abs(v)<.012,rim=Math.hypot(Math.max(Math.abs(u)-.022,0),v)<.017
+  const hole=!rim&&Math.abs(v)<.026-.3*u*u&&Math.abs(u)<.118&&dot2(u,v,.0068,.0026)
+  return [hole?-.002:handle?-.003:0,hole?.05:handle?.35:1]
+ })
+ const filter=mesh(new T.PlaneGeometry(.25,.0625),plain(0x4b4e52,.5,.1,{...grille,envMapIntensity:.6}),ax,ay-.1065,face-.070);filter.rotation.x=-pi/2+.42;filter.name='Фильтр для ворса'
+ const front=face-.092,back=front-dryerDepth
+ turned([[.178,0],[.205,-.004],[dryerR,-.010]],ax,ay,front,dryerPlastic)
+ dryerPlastic.vertexColors=false
+ const pitch=.034,count=Math.round(2*pi*dryerR/pitch),hexDepth=pitch*.866*10
+ const comb=relief(256,444,pitch,pitch*1.732,(x,y)=>{
+  let best=9,second=9
+  for(let j=-1;j<=3;j++)for(let i=-1;i<=2;i++){const d=Math.hypot(x-(i+(j&1)*.5)*pitch,y-j*pitch*.866);if(d<best){second=best;best=d}else if(d<second)second=d}
+  const edge=(second-best)/2;return [.0042*Math.sqrt(step(0,.015,edge)),.72+.28*step(0,.0035,edge)]
+ })
+ for(const t of [comb.map,comb.normalMap])t.repeat.set(count,5)
+ const light=(from,d)=>.46+.46*step(0,.14,from+d)-.18*step(.36,.455,from+d),smooth=(dryerDepth-hexDepth)/2
+ const zinc={color:0xc6cacc,roughness:.24}
+ const plainSteel=drumSteel({},zinc)
+ barrel(dryerR,front,front-smooth,ax,ay,plainSteel,d=>light(0,d))
+ barrel(dryerR,front-smooth,back+smooth,ax,ay,drumSteel(comb,zinc),d=>light(smooth,d)).name='Барабан сушилки • рельеф «соты»'
+ barrel(dryerR,back+smooth,back,ax,ay,plainSteel,d=>light(smooth+hexDepth,d))
+ const size=dryerR*2
+ const plate=relief(1024,1024,size,size,(X,Y)=>{
+  const x=X-dryerR,y=Y-dryerR,r=Math.hypot(x,y),turn=(Math.atan2(y,x)/pi*180+720)%60-30,spoke=r*Math.sin((30-Math.abs(turn))*pi/180)
+  const hole=r>.128&&r<.224&&spoke>.013&&dot2(x,y,.0142,.0044)
+  const centre=step(.104,.094,r),ring=step(.112,.118,r)*step(.240,.232,r)
+  return [.010*centre-.004*ring-(hole?.003:0)+.006*step(.250,.262,r),(hole?.05:1)*(1-.4*step(.006,.0,Math.abs(r-.108)))*(1-.3*step(.240,.276,r))]
+ })
+ mesh(shaded(new T.CircleGeometry(dryerR,96),()=>.78),drumSteel(plate,zinc),ax,ay,back+.001).name='Задняя стенка с отверстиями для воздуха'
+ const paddle=drumSteel({},{...zinc,roughness:.28,envMapIntensity:.9})
+ for(let k=0;k<3;k++)lifter(ax,ay,(front+back)/2,dryerR,(2*k+1)*pi/3+.35,dryerDepth-.03,.050,.105,paddle).name='Лопасть сушилки'
+}
+const screens={}
+applianceRim.name=hatchRim.name='Матовое обрамление люка'
 applianceGlass.name='Непрозрачное тёмное стекло люка'
 for(let i=0;i<2;i++){
  const dr=i===1,sku=dr?'DWD09L90TAEU':'DWF11L90TAEU'
@@ -421,36 +691,150 @@ for(let i=0;i<2;i++){
  for(let xx of [-.26,.26])for(let zz of [.04,face-.04])rod(xx,.006,zz,.019,.012,black)
  function disk(x,y,r,d,m,material){
   rod(x,y,face+.00045+d/2,r,d,material,'z')
-  panel(new T.CircleGeometry(r,96),x,y,face+.0006+d,m)
+  panel(new T.CircleGeometry(r,96),x,y,face+.0010+d,m)
  }
  const ax=X(mid),ay=Y(cy)
  disk(ax,ay,.273,.018,applianceRim,applianceRim)
- disk(ax,ay,.264,.032,applianceRim,applianceRim)
+ const hatchFrom=g.children.length
+ disk(ax,ay,.264,.032,hatchRim,hatchRim)
  const lens=new T.CircleGeometry(.253,96)
  const lensPosition=lens.attributes.position
  lensPosition.setZ(0,.006)
  lens.computeVertexNormals()
  mesh(lens,applianceGlass,ax,ay,depth-.0002)
- rod(ax,ay,depth-.007,.253,.013,applianceRim,'z')
+ rod(ax,ay,depth-.007,.253,.013,hatchRim,'z')
+ rod(ax,ay,face-.022,.165,.046,applianceGlass,'z',.150)
+ const wallSide=dr?1:-1 // both hatches are hung next to the side walls
+ const hatch=hinge(ax+.264*wallSide,ay,face+.004,g.children.slice(hatchFrom))
+ drums.value[i].set((dr?-.607:.607)-ax,ay,.185,1.45-face-.0195)
+ ;(dr?dryerDrum:washerDrum)(ax,ay,face)
  const controlBottom=Y(dr?151:147)
  panel(new T.PlaneGeometry(.596,height-.002-controlBottom),0,(height-.002+controlBottom)/2,face+.00035,controls)
  disk(X(350),Y(dr?112:109),.042,.018,controls,applianceRim)
  for(let px of [404,436])disk(X(px),Y(dr?112:109),.011,.003,controls,applianceRim)
  const [x1,y1,x2,y2]=dr?[168,513,365,604]:[419,547,528,607]
  panel(new T.PlaneGeometry(X(x2)-X(x1),Y(y1)-Y(y2)),X((x1+x2)/2),Y((y1+y2)/2),face+.0017,applianceRim)
+ const display=mesh(new T.CircleGeometry(.037,48),screen(dr?'1:15':'0:58',true),X(350),Y(dr?112:109),face+.0194)
+ const strip=mesh(new T.PlaneGeometry(.118,.030),screen(dr?'Сушка  40°':'Хлопок  40°',false),X(484),Y(dr?112:109),face+.0045)
+ screens[part]=[display,strip]
+ display.visible=strip.visible=false
+ const id=part
+ mechanism(id,t=>{
+  hatch.rotation.y=1.45*wallSide*t
+  display.visible=strip.visible=t>0
+ },1)
 }
+function screen(text,dial){
+ const canvas=document.createElement('canvas');canvas.width=dial?256:512;canvas.height=dial?256:130
+ const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+ c.fillStyle='#07090c';if(dial){c.beginPath();c.arc(128,128,128,0,7);c.fill()}else c.fillRect(0,0,w,h)
+ c.textAlign='center';c.textBaseline='middle';c.fillStyle='#eaf6ff'
+ c.font=(dial?'600 84px':'500 62px')+' system-ui';c.fillText(text,w/2,h/2+4)
+ if(dial){
+  c.lineWidth=10;c.strokeStyle='#24414f';c.beginPath();c.arc(128,128,112,0,7);c.stroke()
+  c.strokeStyle='#6fd6ff';c.beginPath();c.arc(128,128,112,-pi/2,pi*.8);c.stroke()
+ }
+ return new T.MeshBasicMaterial({map:tex(new T.CanvasTexture(canvas)),toneMapped:false})
+}
+// What the open door shows: a plain stretch of the hallway.
+part='hallway'
+const hall=group('Коридор за дверью',1.09,0,.45);hall.visible=false
+{
+ const loom=plain(0xa8947d,.85),floor=plain(0x9c8b78,.8),light=plain(0xe9e2d8,.95)
+ box(.68,-.012,0,1.36,.02,3.2,floor);box(1.37,1.3,0,.02,2.6,3.2,loom);box(.68,2.61,0,1.36,.02,3.2,light)
+ for(const z of [-1.6,1.6])box(.68,1.3,z,1.36,2.6,.02,loom)
+}
+/*SYSTEMS*/
 const lamps=[]
 for(let z of [-.83,.68]){
  let l=new T.PointLight(0xffead4,1.58,4,1.65);l.position.set(0,2.31,z);scene.add(l);lamps.push(l)}
+const coveLight=new T.PointLight(0xffc98a,.55,2.6,1.5);coveLight.position.set(0,2.69,1.36);scene.add(coveLight)
 const sky=new T.HemisphereLight(0xfff3e5,0xf6e6da,.91);scene.add(sky)
-const positions={'Умывальник':[0,1.295,-.535,0,1.26,1.31,92],'Полки у зеркала':[.095,1.837,.245,-.626,1.845,1.385,66],'Глубина':[-.265,1.36,.696,-.66,1.12,1.315,56],'Полка':[0,.54,-.515,0,.51,1.16,54],'Душ':[-.283,1.205,.713,.04,1.142,-1.1,99],'Выступ':[-.564,1.271,.69,.07,1.236,-.96,87],'Разделение':[-.068,1.244,.61,.047,1.24,-.89,40],'Лейка':[-.372,.874,-.396,-.372,.804,-1.402,61],'Трап':[-.413,.925,-.35,-.413,0,-1.21,51],'Унитаз':[.21,.852,.50,.52,.554,-.387,64],'Электрика':[-.063,1.19,.712,.913,1.11,.848,40],'Раковина':[-.50,1.255,.592,.01,.97,1.312,51],'Дверь':[-.743,1.29,.451,1,1.24,.451,81],'Текстура':[.30,1.41,.45,.913,1.41,.45,55],'Полотенцесушитель':[.84,1.31,-.035,-1,1.24,-.04,78],'Сверху':[0,19.4,-.11,0,0,-.111,11.42]}
+const positions={'3D-план':[0,0,0,0,0,0,29],'Умывальник':[0,1.295,-.535,0,1.26,1.31,92],'Полки у зеркала':[.095,1.837,.245,-.626,1.845,1.385,66],'Глубина':[-.265,1.36,.696,-.66,1.12,1.315,56],'Полка':[0,.54,-.515,0,.51,1.16,54],'Душ':[-.283,1.205,.713,.04,1.142,-1.1,99],'Выступ':[-.564,1.271,.69,.07,1.236,-.96,87],'Разделение':[-.068,1.244,.61,.047,1.24,-.89,40],'Лейка':[-.372,.874,-.396,-.372,.804,-1.402,61],'Трап':[-.413,.925,-.35,-.413,0,-1.21,51],'Унитаз':[-.35,1.03,.62,.62,.47,-.45,64],'Щиток':[.511,1.98,.50,.511,1.98,-.85,52],'Электрика':[-.063,1.19,.712,.913,1.11,.848,40],'Раковина':[-.50,1.255,.592,.01,.97,1.312,51],'Дверь':[-.743,1.29,.451,1,1.24,.451,81],'Текстура':[.30,1.41,.45,.913,1.41,.45,55],'Полотенцесушитель':[.84,1.31,-.035,-1,1.24,-.04,78],'Сверху':[0,19.4,-.11,0,0,-.111,11.42]}
 const can=R.domElement,keys=new Set()
-let topView=false,dirty=true,pitch,yaw,fov,viewname
-function resize(){R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=Math.min(108,Math.max(fov,2*Math.atan((topView?.06:.56)/camera.aspect)*180/pi));camera.updateProjectionMatrix();dirty=true}
+function cutOpening(s){
+ Object.assign(s.uniforms,{holeMin,holeMax})
+ s.vertexShader='varying vec3 roomPos;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nroomPos=(modelMatrix*vec4(transformed,1.)).xyz;')
+ s.fragmentShader='varying vec3 roomPos;uniform vec3 holeMin,holeMax;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>','if(all(greaterThan(roomPos,holeMin))&&all(lessThan(roomPos,holeMax)))discard;')
+}
+// Cutaway 3D plan: the two walls next to the camera are cut low, the other two stay full height.
+const planName='3D-план',planTarget=new V(0,.74,-.12),planBackground=new T.Color(0xaaa8a4)
+const planSides={W:[],N:[],E:[],S:[]},planFull=2.72,planHidden=[]
+const planShell=new T.Group();planShell.visible=false;scene.add(planShell)
+{
+ const outside=new T.MeshStandardMaterial({color:0x8d8b88,roughness:.9});outside.onBeforeCompile=cutOpening
+ const cut=new T.MeshBasicMaterial({color:0x2b2927})
+ const saved=g;g=planShell;part='wall-tile'
+ function piece(side,tall,[x0,x1,z0,z1],y0,y1,material,capped=true){
+  const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0,meshes=[box(x,(y0+y1)/2,z,w,y1-y0,d,material)]
+  if(capped)meshes.push(box(x,y1+.004,z,w,.008,d,cut))
+  for(const mesh of meshes)planSides[side].push([mesh,tall])
+ }
+ const t=.14,low=.30,under=-.056
+ // [side, low height, outer footprints, tiled inner footprints]
+ for(const [side,height,outer,inner] of [
+  ['W',low,[[-.937-t,-.937,-1.694-t,1.474+t]],[[-.937,-.913,-1.694,1.474]]],
+  ['N',.93,[[-.937,.937,1.474,1.474+t]],[[-.937,.937,1.450,1.474]]],
+  ['E',low,[[.937,.937+t,-.912-t,.094],[.937,.937+t,.806,1.474+t]],[[.913,.937,-.912,.094],[.913,.937,.806,1.474]]],
+  ['S',low,[[-.937,.206+t,-1.694-t,-1.694],[.206,.206+t,-1.694,-.912],[.206+t,.937,-.912-t,-.912]],
+   [[-.937,.206,-1.694,-1.402],[.089,.206,-1.402,-.888],[.089,.937,-.912,-.601]]]
+ ]){
+  for(const area of outer){piece(side,false,area,under,height,outside);piece(side,true,area,under,planFull,outside)}
+  for(const area of inner){piece(side,false,area,0,height,stone);piece(side,true,side==='E'?[area[0],area[1],Math.max(area[2],-.601),area[3]]:area,2.6,planFull,stone)}
+ }
+ piece('E',true,[.937,.937+t,.094,.806],2.29,planFull,outside)
+ piece('E',true,[.913,.937,.094,.806],2.6,planFull,stone)
+ // The cabinet has no side of its own: in the room the wall hides it.
+ piece('S',true,[.913,.916,-.85,-.60],1.39,2.6,noce,false)
+ g=saved
+}
+const planFree=new Set(['floor-tile','toilet','washer','dryer','worktop','vanity-shelf','shower-drain'])
+// Sides are fixed while everything is closed, so an open leaf still belongs to its wall.
+const closedSide=new Map()
+function planSide(mesh){
+ const id=parts.get(mesh)
+ if(planFree.has(id))return
+ if(id==='paper-holder')return sideOf(mesh)
+ if(!closedSide.has(mesh))closedSide.set(mesh,sideOf(mesh))
+ return closedSide.get(mesh)
+}
+function sideOf(mesh){
+ mesh.geometry.boundingBox??mesh.geometry.computeBoundingBox()
+ const c=mesh.localToWorld(mesh.geometry.boundingBox.getCenter(new V()))
+ if(c.z<-1.35&&c.x>-.86||c.z<-.6&&c.x>.88)return 'S'
+ return c.z>1.27?'N':c.x<-.74?'W':c.x>.88?'E':c.z<-.5?'S':undefined
+}
+function showWalls(){for(const mesh of planHidden.splice(0))mesh.visible=true}
+let planAngle,planTilt,planNear
+function cutWalls(near){
+ planNear=near
+ showWalls();model.updateMatrixWorld(true)
+ if(xray!=='off')return tintFrame(near)
+ model.traverse(mesh=>{if(mesh.isMesh&&mesh.visible&&near.includes(planSide(mesh))){mesh.visible=false;planHidden.push(mesh)}})
+ for(const side in planSides)for(const [mesh,tall] of planSides[side])mesh.visible=tall!==near.includes(side)
+}
+function placePlanCamera(){
+ const flat=Math.cos(planTilt),x=Math.sin(planAngle),z=Math.cos(planAngle)
+ camera.position.set(x*flat,Math.sin(planTilt),z*flat).multiplyScalar(12).add(planTarget);camera.lookAt(planTarget)
+ const near=(x>0?'E':'W')+(z>0?'N':'S')
+ if(near!==planNear)cutWalls(near)
+ dirty=true
+}
+const boardName='Щиток',xrayBackground=new T.Color(0x12181e)
+let boardView=false,xray='off'
+let topView=false,planView=false,dirty=true,pitch,yaw,fov,viewname
+function resize(){$('#cross').style.bottom=$('footer').offsetHeight+2+'px';R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/camera.aspect)*180/pi));camera.updateProjectionMatrix();dirty=true}
 function view(name){
- viewname=name;const [x,y,z,a,b,c,f]=positions[name];fov=f;topView=name==='Сверху'
- roof.visible=!topView;$('#cross').style.display=topView?'none':'grid'
+ if(boardView!==(name===boardName))toggle('wc-cabinet',boardView=name===boardName)
+ if(pinned)hideCard()
+ viewname=name;const [x,y,z,a,b,c,f]=positions[name];fov=f;topView=name==='Сверху';planView=name===planName
+ planShell.visible=planView&&xray==='off';planNear=undefined;showWalls()
+ scene.background=xray!=='off'?xrayBackground:planView?planBackground:roomBackground;camera.near=planView||topView?5:.014
+ roof.visible=!topView&&!planView;$('#cross').style.display=topView||planView?'none':'grid'
  camera.position.set(x,y,z);camera.rotation.order='YXZ';camera.lookAt(a,b,c);if(topView)camera.rotateZ(pi);pitch=camera.rotation.x;yaw=camera.rotation.y
+ if(planView){planAngle=-pi/4;planTilt=.72;placePlanCamera()}
+ if(!planView)tintFrame()
+ hall.visible=mechanisms.door.t>0&&!planView
  document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',o.textContent===name));resize()
 }
 for(let name in positions){let b=document.createElement('button');b.textContent=name;b.onclick=()=>view(name);$('#views').append(b)}
@@ -539,24 +923,59 @@ for(const option of woodCatalog){
 applyWood(originalWood,tall)
 woodToggle.disabled=false
 
+// Every option lives in the top right corner: a short name with a list under it.
+for(const menu of document.querySelectorAll('.menu')){
+ const toggle=$(`[popovertarget=${menu.id}]`)
+ const place=()=>{
+  const {left,bottom}=toggle.getBoundingClientRect()
+  menu.style.top=bottom+8+'px';menu.style.left=Math.max(12,Math.min(left,innerWidth-(menu.offsetWidth||(menu===picker?350:210))-12))+'px'
+ }
+ // Placed before the first paint; the toggle event only refines the width.
+ menu.addEventListener('beforetoggle',event=>{if(event.newState==='open')place()})
+ menu.addEventListener('toggle',event=>{
+  const open=event.newState==='open'
+  toggle.setAttribute('aria-expanded',String(open))
+  if(open){keys.clear();place();if(menu!==picker)menu.querySelector('[aria-pressed=true]').focus()}
+ })
+ addEventListener('resize',()=>{if(menu.matches(':popover-open'))place()})
+}
+function options(name,apply){
+ const buttons=[...document.querySelectorAll(`[data-${name}]`)]
+ const choose=value=>{
+  apply(value)
+  for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset[name]===value))
+  dirty=true
+ }
+ for(const button of buttons)button.onclick=()=>{choose(button.dataset[name]);button.closest('.menu').hidePopover()}
+ return choose
+}
+options('holder',place=>{
+ placePaperHolder(place)
+ // Show the result when the current view does not include the box.
+ if(planView)cutWalls(planNear)
+ else if(!['Унитаз','Дверь','Сверху'].includes(viewname))view('Унитаз')
+})
+
 // Hold Command or Control to identify the object under the cursor.
 const objects=/*OBJECTS*/ {}, refs=/*REFS*/ {}
 const card=$('#inspect'),raycaster=new T.Raycaster(),visibleParts=[...parts.keys()]
-let pointer,inspecting=false,inspected,inspectedWood,pending=false,lastGap=0
+let pinned=false,closed,pointer,inspecting=false,inspected,inspectedWood,pending=false,lastGap=0
 function setInspecting(on){
  if(on)pending=true
  if(on===inspecting)return
  inspecting=on
  if(!on)hideCard()
 }
-function hideCard(){card.hidden=true;inspected=undefined;can.style.cursor=''}
+function hideCard(){card.hidden=true;pinned=false;inspected=undefined;can.style.cursor=''}
 const shown=object=>{for(;object;object=object.parent)if(!object.visible)return false;return true}
-function partAt([x,y]){
+function hitAt([x,y]){
  camera.updateMatrixWorld()
  raycaster.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),camera)
- const hit=raycaster.intersectObjects(visibleParts.filter(shown),false)[0]
- return hit&&parts.get(hit.object)
+ // The X-ray shows through ghosts, so solid things win over them.
+ const hits=raycaster.intersectObjects(visibleParts.filter(shown),false)
+ return (hits.find(({object})=>!object.userData.ghost)??hits[0])?.object
 }
+function partAt(point){const object=hitAt(point);return object&&parts.get(object)}
 function references(object){
  if(object.wood&&selectedWood!==originalWood)return [{
   description:selectedWood.manufacturer+' '+selectedWood.name+', образец из каталога',
@@ -622,20 +1041,27 @@ function inspect(){
  card.hidden=false
  placeCard(pointer);lastGap=gapToCard(pointer)
 }
-can.addEventListener('pointerleave',e=>{if(!card.contains(e.relatedTarget)){pointer=undefined;hideCard()}})
-card.addEventListener('pointerleave',e=>{if(e.relatedTarget!==can){pointer=undefined;hideCard()}})
+can.addEventListener('pointerleave',e=>{if(!pinned&&!card.contains(e.relatedTarget)){pointer=undefined;hideCard()}})
+card.addEventListener('pointerleave',e=>{if(!pinned&&e.relatedTarget!==can){pointer=undefined;hideCard()}})
 // Control+click on macOS would open the browser menu over the popup.
 can.addEventListener('contextmenu',e=>{if(e.ctrlKey)e.preventDefault()})
 
-let drag
-can.onpointerdown=e=>{if(e.metaKey||e.ctrlKey)return;can.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
-can.onpointerup=can.onpointercancel=()=>drag=null
-can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.ctrlKey);if(!drag)return
+let drag,pressed,hovering=false
+can.onpointerdown=e=>{if(e.metaKey||e.ctrlKey)return;pointer=[e.clientX,e.clientY];closed=pinned&&inspected;if(pinned)hideCard();can.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];pressed=[...drag]}
+can.onpointercancel=()=>drag=pressed=null
+can.onpointerup=e=>{
+ const click=drag&&pressed;drag=pressed=null
+ if(click)act(hitAt(click))
+}
+can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.ctrlKey);if(!drag){hovering=e.pointerType==='mouse';return}
+ if(pressed&&Math.hypot(e.clientX-pressed[0],e.clientY-pressed[1])<6)return
+ pressed=null
  let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY]
- if(topView){camera.position.x+=dx*.003;camera.position.z+=dy*.003}
+ if(planView){planAngle-=dx*.007;planTilt=T.MathUtils.clamp(planTilt+dy*.005,.45,1.35);placePlanCamera()}
+ else if(topView){camera.position.x+=dx*.003;camera.position.z+=dy*.003}
  else{yaw-=dx*.004;pitch=T.MathUtils.clamp(pitch-dy*.004,-1.52,1.52);camera.rotation.set(pitch,yaw,0,'YXZ')}
  dirty=true}
-can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();camera.fov=T.MathUtils.clamp(camera.fov+e.deltaY*(topView?.005:.035),topView?4:25,110);camera.updateProjectionMatrix();dirty=true}
+can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();camera.fov=T.MathUtils.clamp(camera.fov+e.deltaY*(topView?.005:planView?.015:.035),topView?4:planView?7:25,planView?60:110);camera.updateProjectionMatrix();dirty=true}
 addEventListener('resize',resize)
 const code=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'})[e.code]||e.code.slice(3).toLowerCase()
 onkeydown=e=>{
@@ -653,20 +1079,13 @@ onkeyup=e=>{
 onblur=()=>{keys.clear();setInspecting(false)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)setInspecting(false)})
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)};b.onlostpointercapture=()=>keys.delete(b.dataset.k)})
-$('#light').onclick=()=>{
- const night=mode.value===1
- mode.value=night?1.15:1
- sky.intensity=night?.29:.91
- scene.environmentIntensity=night?.13:.225
- lamps.forEach(light=>{light.intensity=night?.74:1.58})
- $('#light').textContent=night?'День':'Вечер'
- dirty=true
-}
+/*ACTIONS*/
 $('#save').onclick=async()=>{
  const button=$('#save')
  button.disabled=true
  woodToggle.disabled=true
- mirror.visible=false;roof.visible=true;mirrorBackup.visible=true
+ const layer=xray;setXray('off')
+ showWalls();mirror.visible=false;roof.visible=true;mirrorBackup.visible=true
  try{
   const data=await new GLTFExporter().parseAsync(model,{binary:true,maxTextureSize:4096})
   const link=document.createElement('a'),url=URL.createObjectURL(new Blob([data]))
@@ -676,7 +1095,7 @@ $('#save').onclick=async()=>{
   console.error(error)
   button.textContent='Повторить GLB'
  }finally{
-  mirror.visible=true;mirrorBackup.visible=false;roof.visible=!topView;dirty=true
+  mirror.visible=true;mirrorBackup.visible=false;roof.visible=!topView&&!planView;if(planView)cutWalls(planNear);if(layer!=='off')setXray(layer);dirty=true
   button.disabled=false
   woodToggle.disabled=false
  }
@@ -684,20 +1103,22 @@ $('#save').onclick=async()=>{
 let prev=0
 function render(ms){
  const dt=Math.min(.05,(ms-prev)/1000);prev=ms
- if(keys.size&&!topView){
+ if(keys.size&&!topView&&!planView){
  let u=(keys.has('d')-keys.has('a'))*dt,v=(keys.has('s')-keys.has('w'))*dt,p=camera.position
  p.x=T.MathUtils.clamp(p.x+Math.cos(yaw)*u+Math.sin(yaw)*v,-.79,p.z<-.54?-.015:.79)
  p.z=T.MathUtils.clamp(p.z+Math.cos(yaw)*v-Math.sin(yaw)*u,p.x>-.015?-.54:-1.26,.706);dirty=true}
+ animate(dt)
  if(dirty){R.render(scene,camera);dirty=false;pending=true}
- inspect()
+ inspect();hover()
  requestAnimationFrame(render)}
 view('Умывальник');render(0);$('#load').hidden=true
 // Hooks for the popup checks.
 window.partNames=()=>[...parts.values()]
 window.partAt=(x,y)=>document.elementFromPoint(x,y)===can?partAt([x,y]):undefined
-window.capture=(name,w,h)=>{view(name);R.setPixelRatio(1);R.setSize(w,h,false);camera.aspect=w/h;camera.fov=fov;camera.updateProjectionMatrix();R.render(scene,camera);return can.toDataURL()}
+window.capture=(name,w,h,layer='off')=>{setXray(layer);view(name);settle();R.setPixelRatio(1);R.setSize(w,h,false);camera.aspect=w/h;camera.fov=fov;camera.updateProjectionMatrix();R.render(scene,camera);return can.toDataURL()}
 
 // Capture a close-up of each wood surface for render and regression checks.
+window.setXray=setXray;window.act=(id,name='')=>act([...parts.keys()].find(mesh=>parts.get(mesh)===id&&mesh.name.includes(name)))
 window.captureWood=id=>{
  const w=264,h=338
  const mesh=model.getObjectByName(['Дверь • PS3143BW','PS3143BW • фасад до угла','PS3143BW • фасад под умывальником'][id])

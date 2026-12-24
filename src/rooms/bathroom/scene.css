@@ -10,9 +10,16 @@
  .scene-tools>button{height:34px;padding:0 8px;font-size:11px}
 }
 @media(max-width:700px){footer nav{width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}footer nav button{flex:none;white-space:nowrap}#cross{bottom:112px}}
-#wood-toggle{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.scene-tools>button{gap:7px}
+.scene-tools>button[aria-expanded="true"]{color:#231f1d;background:#f9f4eb}
 #wood-thumbnail{width:22px;height:22px;object-fit:cover;border:1px solid #ffffff52;border-radius:4px}
-#wood-picker{position:fixed;inset:68px max(12px,3vw) auto auto;margin:0;padding:12px;width:min(350px,calc(100vw - 24px));max-height:min(72dvh,640px);overflow:auto;overscroll-behavior:contain;background:#28241ff7;color:#f7f1eb;border:1px solid #766a5e;border-radius:14px;box-shadow:0 12px 45px #180f0a88}
+.menu{position:fixed;inset:auto;margin:0;padding:6px;min-width:190px;max-height:min(72dvh,640px);overflow:auto;overscroll-behavior:contain;background:#28241ff7;color:#f7f1eb;border:1px solid #766a5e;border-radius:14px;box-shadow:0 12px 45px #180f0a88}
+#wood-picker{padding:12px;width:min(350px,calc(100vw - 24px))}
+.menu>button{display:flex;justify-content:space-between;gap:18px;width:100%;min-height:42px;align-items:center;font-size:14px;text-align:left;padding:8px 12px;background:transparent;border:1px solid transparent;border-radius:8px;backdrop-filter:none}
+.menu>button+button{margin-top:4px}
+.menu>button:hover,.menu>button:focus-visible{background:#ffffff14;color:#fff}
+.menu>button[aria-pressed="true"]{border-color:#bfae98;background:#f5ede11e}
+.menu button:focus-visible{outline:2px solid #d0e5ff;outline-offset:-2px}
 #wood-title{font-size:15px;margin:0 0 8px;padding:4px}
 #wood-options{display:grid;gap:4px}
 #wood-options button{display:grid;grid-template-columns:44px 1fr 18px;align-items:center;gap:10px;padding:5px;width:100%;min-height:52px;text-align:left;background:transparent;border:1px solid transparent;border-radius:8px;backdrop-filter:none}
@@ -22,10 +29,10 @@
 #wood-options button[aria-pressed="true"]{border-color:#bfae98;background:#f5ede11e}
 .wood-code{display:block;font-size:11px;color:#d1c4b4;margin-top:3px}
 .wood-mark{visibility:hidden}
-#wood-options button[aria-pressed="true"] .wood-mark{visibility:visible}
+.menu button[aria-pressed="true"] .wood-mark{visibility:visible}
 #wood-status{margin:8px 4px 2px;color:#e4cdb2;font-size:12px}
 #wood-status:empty{display:none}
-@media(max-width:700px){header>div:first-child{flex:none}header small{font-size:8px;letter-spacing:1px}#wood-picker{top:68px}#wood-toggle{gap:4px}#wood-thumbnail{width:18px;height:18px}}
+@media(max-width:700px){header>div:first-child{flex:none}header small{font-size:8px;letter-spacing:1px}.scene-tools>button{gap:4px}#wood-thumbnail{width:18px;height:18px}}
 
 #inspect{position:fixed;z-index:2;width:min(260px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:12px;background:#28241ff7;color:#f7f1eb;border:1px solid #766a5e;border-radius:14px;box-shadow:0 12px 45px #180f0a88}
 #inspect[hidden]{display:none}
@@ -36,3 +43,9 @@
 #inspect a{display:inline-block;color:#d0e5ff;font-size:13px;padding:8px 0 2px}
 @media(hover:none){#inspect-hint{display:none}}
 #inspect:has(section+section) img{max-height:min(170px,22dvh)}
+
+#legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:12px}
+#legend[hidden]{display:none}
+#legend i{font-style:normal;white-space:nowrap}
+#legend i::before{content:'';display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;background:var(--c)}
+@media(max-width:700px){#help .wide{display:none}}

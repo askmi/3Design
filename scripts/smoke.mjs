@@ -60,7 +60,7 @@ try{
  await p.waitForFunction(()=>!!window.capture,null,{timeout:100000})
  const checkToolbar=async()=>{
   assert.equal(await p.locator('#wood-toggle span').first().textContent(),'MDF')
-  assert.deepEqual(await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>(b.getAttribute('aria-label')||b.textContent).trim())),['Выбрать МДФ','Вечер','↓ GLB'])
+  assert.deepEqual(await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>(b.getAttribute('aria-label')||b.textContent).trim())),['Выбрать МДФ','WC-бокс▾','Свет▾','Рентген▾','↓ GLB'])
   const bounds=await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>{
    const {y,height,left,right}=b.getBoundingClientRect()
    return {y,height,left,right,inside:left>=0&&right<=innerWidth}
@@ -73,9 +73,18 @@ try{
   if(await p.evaluate(()=>innerWidth>=720))assert.ok(bounds.every(b=>b.y===bounds[0].y))
  }
  await checkToolbar()
- await p.locator('#light').click()
- assert.equal(await p.locator('#light').textContent(),'День')
- await p.locator('#light').click()
+ const setOption=async(name,value)=>{
+  await p.locator(`#${name}-toggle`).click()
+  const option=p.locator(`[data-${name}=${value}]`)
+  const box=await option.boundingBox(),toggle=await p.locator(`#${name}-toggle`).boundingBox()
+  assert.ok(box.y>=toggle.y+toggle.height&&box.x>=0&&box.x+box.width<=p.viewportSize().width,'Список не под кнопкой: '+name)
+  await option.click()
+  await p.locator(`#${name}-picker`).waitFor({state:'hidden'})
+  assert.equal(await option.getAttribute('aria-pressed'),'true')
+  assert.equal(await p.locator(`#${name}-picker [aria-pressed=true]`).count(),1)
+ }
+ await setOption('light','evening')
+ await setOption('light','day')
  await checkToolbar()
  await p.getByRole('button',{name:'Дверь',exact:true}).click()
  assert.ok(await p.locator('#cross button').evaluateAll(buttons=>buttons.every(b=>{
@@ -96,9 +105,9 @@ try{
  await p.keyboard.press('Escape')
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  const original=await snapshot()
- await p.locator('#light').click()
+ await setOption('light','evening')
  assert.deepEqual(await snapshot(),original)
- await p.locator('#light').click()
+ await setOption('light','day')
  const seen=[...original.map(data=>new Set([data]))]
  await p.context().setOffline(true)
  for(let i=1;i<11;i++){
@@ -127,6 +136,7 @@ try{
  const pointOf=async(view,part)=>{
   await p.locator('#views').getByRole('button',{name:view,exact:true}).click()
   const point=await p.evaluate(part=>{
+   window.settle()
    for(let y=90;y<innerHeight-160;y+=10)for(let x=30;x<innerWidth-30;x+=10)
     if([[0,0],[4,0],[-4,0],[0,4],[0,-4]].every(([a,b])=>window.partAt(x+a,y+b)===part))return [x,y]
   },part)
@@ -143,6 +153,105 @@ try{
   assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=1280&&box.y+box.height<=860)
  }
  const hidden=()=>card.waitFor({state:'hidden'})
+ // The cutaway plan shows both ends of the room as it turns, and the room is whole again afterwards.
+ const planParts=()=>p.evaluate(()=>{
+  const found=new Set()
+  for(let x=10;x<innerWidth;x+=12)for(let y=10;y<innerHeight;y+=12)found.add(window.partAt(x,y))
+  return [...found]
+ })
+ await p.locator('#views').getByRole('button',{name:'3D-план',exact:true}).click()
+ const front=await planParts()
+ for(const id of ['toilet','floor-tile','door'])assert.ok(front.includes(id),'3D-план: не видно '+id)
+ assert.ok(!front.includes('mirror'))
+ const {width:planWidth,height:planHeight}=p.viewportSize()
+ await p.mouse.move(planWidth*.2,planHeight*.45);await p.mouse.down();await p.mouse.move(planWidth*.2+224,planHeight*.45);await p.mouse.up()
+ const back=await planParts()
+ for(const id of ['mirror','washer','door'])assert.ok(back.includes(id),'3D-план после поворота: не видно '+id)
+ // The box moves between two walls; choosing a place from another view shows the result.
+ await p.locator('#views').getByRole('button',{name:'Раковина',exact:true}).click()
+ await setOption('holder','toilet')
+ assert.equal(await p.locator('#views .on').textContent(),'Унитаз')
+ const atToilet=await pointOf('Унитаз','paper-holder')
+ await setOption('holder','side')
+ await p.waitForFunction(point=>window.partAt(...point)!=='paper-holder',atToilet)
+ const atSide=await pointOf('Унитаз','paper-holder')
+ assert.ok(atSide[0]>atToilet[0],'Бокс не перешёл на стену справа')
+ await p.screenshot({path:'.preview/holder-side.png'})
+ await setOption('holder','toilet')
+ await p.waitForFunction(point=>window.partAt(...point)==='paper-holder',atToilet)
+ await p.screenshot({path:'.preview/holder-toilet.png'})
+ await setOption('holder','side')
+ await p.waitForFunction(point=>window.partAt(...point)==='paper-holder',atSide)
+ // Real mouse clicks open, close and switch things.
+ const state=()=>p.evaluate(()=>window.sceneState())
+ const click=async(view,part)=>{
+  await p.mouse.click(...await pointOf(view,part))
+  await p.evaluate(()=>window.settle())
+  return state()
+ }
+ for(const [view,part,id=part] of [['Дверь','door'],['Дверь','wc-cabinet'],['Полка','vanity-shelf'],['Полка','washer'],['Полка','dryer'],['Унитаз','paper-holder']]){
+  assert.ok((await click(view,part)).open.includes(id),'Не открылось: '+id)
+  assert.ok(!(await click(view,part)).open.includes(id),'Не закрылось: '+id)
+ }
+ assert.ok((await click('Унитаз','toilet')).open.includes('toilet'))
+ await p.waitForFunction(()=>!window.sceneState().open.includes('toilet')&&!window.sceneState().moving,null,{timeout:30000})
+ assert.deepEqual((await click('Лейка','shower-mixer')).water,['overhead'])
+ assert.deepEqual((await click('Лейка','shower-mixer')).water,['hand'])
+ assert.deepEqual((await click('Лейка','shower-mixer')).water,[])
+ assert.deepEqual((await click('Раковина','basin-faucet')).water,['basin'])
+ assert.deepEqual((await click('Раковина','basin-faucet')).water,[])
+ // The bidet spray needs the open bowl: there is no drain in the floor next to the WC.
+ const spray=await click('Унитаз','hygienic-shower')
+ assert.deepEqual(spray.water,['hygienic']);assert.ok(spray.open.includes('toilet'),'Крышка закрыта, а вода течёт')
+ const dry=await click('Унитаз','hygienic-shower')
+ assert.deepEqual(dry.water,[]);assert.ok(!dry.open.includes('toilet'))
+ // The water has no sound.
+ assert.ok(!/AudioContext/.test(await p.content()),'В сцене остался звук')
+ // Keys only click, the light changes only from the menu. Lamps do not react.
+ const before=await state()
+ const light=()=>p.locator('[data-light][aria-pressed=true]').allTextContents(),lightBefore=await light()
+ for(const part of ['ceiling-light','led-strip'])await p.evaluate(id=>window.act(id),part)
+ assert.deepEqual(await state(),before)
+ assert.deepEqual((await click('Электрика','switches')).pressed.length,1)
+ assert.deepEqual(await click('Электрика','switches'),before)
+ assert.deepEqual((await click('Унитаз','vent-switch')).pressed,['Клавиша • вентиляция'])
+ assert.deepEqual(await click('Унитаз','vent-switch'),before)
+ await click('Унитаз','flush-plate')
+ await p.waitForFunction(()=>!window.sceneState().pressed.length&&!window.sceneState().moving)
+ assert.deepEqual(await state(),before);assert.deepEqual(await light(),lightBefore)
+ // Dragging turns the camera and opens nothing.
+ const grip=await pointOf('Дверь','door')
+ await p.mouse.move(...grip);await p.mouse.down();await p.mouse.move(grip[0]+90,grip[1],{steps:4});await p.mouse.up()
+ await p.evaluate(()=>window.settle());assert.ok(!(await state()).open.includes('door'),'Поворот камеры открыл дверь')
+ // The board stands behind the cabinet doors, its view opens them and closes them again.
+ await pointOf('Щиток','manifold')
+ assert.ok((await state()).open.includes('wc-cabinet')||(await state()).moving)
+ // A plain click on a FAR part opens its catalogue card, the next click closes it.
+ for(const [part,article] of [['far-filter','39A4'],['far-reducer','2855'],['far-gauge','2501'],['far-valve','3047C'],['far-manifold-hot','3856'],['far-manifold-cold','3850'],['far-arrestor','2895']]){
+  const point=await pointOf('Щиток',part)
+  await p.mouse.click(...point);await showPart(part,'Артикул '+article)
+  assert.ok((await card.locator('a').evaluateAll(links=>links.map(link=>link.href))).some(href=>href.startsWith('https://far.eu/')&&href.includes('art='+article)))
+  if(part==='far-filter')await p.screenshot({path:'.preview/far-filter.png'})
+  await p.mouse.click(...point);await hidden()
+ }
+ // No two visible surfaces share a plane, otherwise stripes flicker while the camera moves.
+ for(const [view,...turns] of [['Щиток',[0,0],[.5,0],[-.5,0]],['Полотенцесушитель',[0,0],[0,.4],[-1.2,-.3]],['Полка',[0,0],[.5,0]],['Дверь',[0,0],[.4,0]],['Умывальник',[0,0],[0,.4]],['Сверху',[0,0]]]){
+  await p.locator('#views').getByRole('button',{name:view,exact:true}).click()
+  await p.evaluate(()=>window.settle())
+  for(const turn of turns){const share=await p.evaluate(turn=>window.flicker(...turn),turn);assert.ok(share<.0015,`Мерцание на ракурсе ${view} ${turn}: ${(share*100).toFixed(2)}% пикселей`)}
+ }
+ // The X-ray goes to the cutaway plan, every layer shows its own systems and the finish comes back.
+ await p.locator('#views').getByRole('button',{name:'Умывальник',exact:true}).click()
+ for(const [layer,has,lacks] of [['all',['frame','water-hot','water-cold','cable','sewer'],[]],['frame',['frame'],['cable','water-hot']],['water',['water-hot','sewer','floor-heating'],['cable']],['power',['cable'],['water-hot','floor-heating']]]){
+  await setOption('xray',layer)
+  assert.equal(await p.locator('#views .on').textContent(),'3D-план')
+  const seen=await planParts()
+  for(const id of has)assert.ok(seen.includes(id),`Рентген ${layer}: не видно ${id}`)
+  for(const id of lacks)assert.ok(!seen.includes(id),`Рентген ${layer}: лишнее ${id}`)
+  if(layer==='all'){assert.ok(await p.locator('#legend').isVisible());await p.screenshot({path:'.preview/xray.png'})}
+ }
+ await setOption('xray','off')
+ assert.ok(!(await planParts()).includes('cable')&&await p.locator('#legend').isHidden())
  // Object with a reference; the popup opens without moving the mouse and closes on release.
  await p.mouse.move(...await pointOf('Раковина','basin-faucet'))
  assert.ok(await card.isHidden())
@@ -162,12 +271,16 @@ try{
  await p.keyboard.down('Control')
  await showPart('hygienic-shower','Ссылки на каталог нет')
  await p.keyboard.up('Control');await hidden()
+ await p.mouse.move(...await pointOf('Электрика','switches'))
+ await p.keyboard.down('Control')
+ await showPart('switches','Образцов и ссылок нет')
+ assert.equal(await card.locator('img,a').count(),0)
+ await p.keyboard.up('Control');await hidden()
  const handle=await pointOf('Электрика','door-handle')
  await p.mouse.move(...handle)
  await p.keyboard.down('Control')
- await showPart('door-handle','Образцов и ссылок нет')
- assert.equal(await card.locator('img,a').count(),0)
- await p.screenshot({path:'.preview/inspect-no-reference.png'})
+ await showPart('door-handle','SPUTNIK-SM')
+ await p.screenshot({path:'.preview/inspect-handle.png'})
  // Control+click neither opens the browser menu nor turns the camera.
  assert.ok(await p.locator('canvas').evaluate(can=>!can.dispatchEvent(new MouseEvent('contextmenu',{ctrlKey:true,cancelable:true}))))
  await p.mouse.down();await p.mouse.move(handle[0]+80,handle[1]);await p.mouse.up()
@@ -207,5 +320,5 @@ try{
  await p.screenshot({path:'.preview/inspect-woodeco.png'})
  await p.keyboard.up('Meta');await hidden()
  assert.deepEqual(errors,[])
- console.log('OK · 25 ракурсов · 11 декоров × 3 поверхности · подсказки · мобильное управление · локальная сборка')
+ console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · место WC-бокса · клики по предметам · рентген · мобильное управление · локальная сборка')
 }finally{await b.close()}
