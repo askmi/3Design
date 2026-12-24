@@ -1,0 +1,596 @@
+[
+  {
+    "id": "bath-00",
+    "name": "codex-clipboard-dc1eea5d-8761-4669-9a0f-766d3f00d790.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "c37e0458279216ff5b6cd4de2b77a7de3fbb977e1db2287663d76b41317ba6a4",
+    "room": "bathroom",
+    "path": "originals/bathroom/vanity-design.png"
+  },
+  {
+    "id": "bath-01",
+    "name": "codex-clipboard-6b3f1792-f5b6-4023-84cd-0d9e330f14ba.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "4f8cb76fe2eb82f1986fb03413f101f20b38801a6546a0eb8f93e87b33ceccc2",
+    "room": "bathroom",
+    "path": "originals/bathroom/sink-example.png"
+  },
+  {
+    "id": "bath-02",
+    "name": "codex-clipboard-d0f773f5-860d-4f15-a503-584df68adcd1.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "14d3863551aa99f9c653268de8715eb52def716c40c005ca86249b471f0878c6",
+    "room": "bathroom",
+    "path": "originals/bathroom/basin-design.png"
+  },
+  {
+    "id": "bath-03",
+    "name": "codex-clipboard-c301a2eb-d694-4edd-8f00-84b33b01613e.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "4f8cb76fe2eb82f1986fb03413f101f20b38801a6546a0eb8f93e87b33ceccc2",
+    "room": "bathroom",
+    "path": "originals/bathroom/sink-example.png"
+  },
+  {
+    "id": "bath-04",
+    "name": "codex-clipboard-82a5236b-aa06-4a91-8df1-574c8a37ac4d.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "e214043867d4199602a366522c00b3f27207c81e220edba36017aa3c6ced212d",
+    "room": "bathroom",
+    "path": "originals/bathroom/slope-correction.png"
+  },
+  {
+    "id": "bath-05",
+    "name": "codex-clipboard-76901793-22e9-4430-98f2-ba81a1221675.jpg",
+    "src": "attachment",
+    "ext": "jpg",
+    "hash": "16655b4d987744929f459fa1ce664b018ff14f02611e1979708f5a30d803af08",
+    "room": "bathroom",
+    "path": "originals/bathroom/faucet-bochmann.jpg"
+  },
+  {
+    "id": "bath-06",
+    "name": "codex-clipboard-e83add69-a7da-44f6-8b6e-e4c8a41950de.jpg",
+    "src": "attachment",
+    "ext": "jpg",
+    "hash": "f220d478bb8664001ffe8290ec7b1c311b3e52137fb67ddc006e5efbacbce192",
+    "room": "bathroom",
+    "path": "originals/bathroom/faucet-teorema.jpg"
+  },
+  {
+    "id": "bath-07",
+    "name": "codex-clipboard-04fe0a0f-2cd6-4c67-b76a-43601fe3a4f0.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "9dd6a9d16c997e7a21bc3d608becefc037aada2764cce117b3fb2639033df7aa",
+    "room": "bathroom",
+    "path": "originals/bathroom/plumbing-overview.png"
+  },
+  {
+    "id": "bath-08",
+    "name": "codex-clipboard-b1404b0d-5616-48d3-bb54-d74ccf98839b.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "f88dca253b85cdbb569b5c8205efbbb7661b4ae108079a34129815a145d91df6",
+    "room": "bathroom",
+    "path": "originals/bathroom/plumbing-front.png"
+  },
+  {
+    "id": "bath-09",
+    "name": "codex-clipboard-1f3f485b-eda0-4dd7-95d8-fba5c8b0e338.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "41a344903a1954fb1537ceb33c9456ebc619b06ce6defe32ce78a0ae64c37de9",
+    "room": "bathroom",
+    "path": "originals/bathroom/plumbing-detail.png"
+  },
+  {
+    "id": "bath-10",
+    "name": "codex-clipboard-979763e0-6dd5-4214-91b4-7971860eac7e.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "ea20ccf082052c3749cce6d045072f501784da4290b520489f0e2b02555f24c5",
+    "room": "bathroom",
+    "path": "originals/bathroom/vanity-basin.png"
+  },
+  {
+    "id": "bath-11",
+    "name": "codex-clipboard-65f8e022-9bbf-4a7c-9529-20636d94797d.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "8a76703f13ae172a580b3198a91c2b8cc7c247c18d99eab70497a8a67756fc48",
+    "room": "bathroom",
+    "path": "originals/bathroom/vanity-front.png"
+  },
+  {
+    "id": "bath-12",
+    "name": "codex-clipboard-3855d917-c281-4094-99fe-dd7f0cd4fe1f.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "986dfe717f67c66009d2ddef43e31d35f182ede004c1125de5fd96d335867340",
+    "room": "bathroom",
+    "path": "originals/bathroom/wc-accessory.png"
+  },
+  {
+    "id": "bath-13",
+    "name": "codex-clipboard-905f0898-29a3-48a4-bc84-87ee3379a8c4.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "c08705774aa32074a87c3d98ba1abd8ab6843a37a6da18a06a9b0b8d024308fc",
+    "room": "bathroom",
+    "path": "originals/bathroom/shower-design.png"
+  },
+  {
+    "id": "bath-14",
+    "name": "codex-clipboard-ef444a7e-ff71-4f91-bb32-ca9319d1871f.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "7295ed5bd5d5a983171cf8f05fbab335fd33de17e3ff10b92292a2e2403fb6d2",
+    "room": "bathroom",
+    "path": "originals/bathroom/heated-rail.png"
+  },
+  {
+    "id": "bath-15",
+    "name": "codex-clipboard-2dc93752-6ac3-48db-9027-85b05ad99c5c.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "d2537db88becf8868e1e7263b2e6a9fda0c6bdd70448b19b984b699737ea3f01",
+    "room": "bathroom",
+    "path": "references/bathroom-plan.png"
+  },
+  {
+    "id": "bath-16",
+    "name": "codex-clipboard-338b10ef-c154-4697-ad4a-cc075d0ea800.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "3a2ae102c8d49f5f7b16db48bb1b6b5dd5cb61edce3ad4c4afc15cc4c38ce989",
+    "room": "bathroom",
+    "path": "originals/bathroom/cabinet-markup.png"
+  },
+  {
+    "id": "bath-17",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "9fec0ebdd2a2b647cf461fac9a2fb88bc892c5773c2bad1cac3bbe5621847cc7",
+    "room": "bathroom",
+    "path": "originals/bathroom/partition.png"
+  },
+  {
+    "id": "bath-18",
+    "name": "codex-clipboard-3bedce31-196f-40ef-bb52-3bf2e3fdb550.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "53cad6fe26f40e18af028211bdc952838cdeb7aeba58ecf86b05b230b01e1878",
+    "room": "bathroom",
+    "path": "references/woodeco-ps3143bw-store-sample.png"
+  },
+  {
+    "id": "bath-19",
+    "name": "codex-clipboard-a6f26112-bc4d-4996-8029-110a87c13cc6.png",
+    "src": "file",
+    "ext": "png",
+    "hash": "88d087ab338d7aeea87f08bf0720d8244e894317cc7ed370c5f766719dfde3bc",
+    "room": "bathroom",
+    "path": "references/woodeco-ps3143bw-sample-20261223.png"
+  },
+  {
+    "id": "apt-00",
+    "name": "codex-clipboard-48048f34-2fbd-4357-88a5-9c2e959d93dd.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "a4a7dd468ed530a9d5e5a26ac4558d80cc74101cf32dde797f4a6109e123af36",
+    "room": "hallway",
+    "path": "originals/hallway/source-00.png"
+  },
+  {
+    "id": "apt-01",
+    "name": "codex-clipboard-173af817-2290-4adf-8e96-a5dfbb614cda.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "90f66da5b84ccaa5dcb9d335387290375a07a85664faccb37cfd28a5cffb1818",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-01.png"
+  },
+  {
+    "id": "apt-02",
+    "name": "codex-clipboard-24446f02-fdcd-4b85-a75c-f66020572c1a.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "72d1cc261bf3bf8810f69a15cceb0799429585a4dadfa19c2d187441ed8c0345",
+    "room": "hallway",
+    "path": "originals/hallway/source-02.png"
+  },
+  {
+    "id": "apt-03",
+    "name": "codex-clipboard-c35195ce-4463-4377-bcc3-969bc230c5e5.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "95194c4c4c1d2ad131b63b318759063afd40cd2a9410cb8c6dcd3e221b3ee127",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-03.png"
+  },
+  {
+    "id": "apt-04",
+    "name": "codex-clipboard-cedc2d3b-19a8-4a7f-a611-d0b7d607192e.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "800621436cdeb37574999fd22eae845a0c2c600e325b6c8347248c0bcd4643b7",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-04.png"
+  },
+  {
+    "id": "apt-05",
+    "name": "codex-clipboard-ed068ad4-502e-4e1f-a0ee-fca4232fd0ca.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "e48be4987c0b24924efa8aec1e0ededc0b899e51c354b07cfbd49aac2938c1b6",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-05.png"
+  },
+  {
+    "id": "apt-06",
+    "name": "codex-clipboard-32f13b64-2c6d-4cc8-9457-c0c0b6fbaa81.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "df250a1f868b342810a33511db56ab04113fb0696e87008e877478a8d2a59857",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-06.png"
+  },
+  {
+    "id": "apt-07",
+    "name": "codex-clipboard-869d7590-fd7c-41b9-a48f-b7ed1422341e.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "72d1cc261bf3bf8810f69a15cceb0799429585a4dadfa19c2d187441ed8c0345",
+    "room": "hallway",
+    "path": "originals/hallway/source-02.png"
+  },
+  {
+    "id": "apt-08",
+    "name": "codex-clipboard-d91c40a7-02a2-4098-b006-aa1e094a690c.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "7b56ff27bccde8c272ec4b22f389e21f343a6ebb9cbc41016d36d7c31402c857",
+    "room": "hallway",
+    "path": "originals/hallway/source-08.png"
+  },
+  {
+    "id": "apt-09",
+    "name": "codex-clipboard-31525fbf-b045-401a-b277-f97b057f839c.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "3c7f72ef44ca25f3eae9985c91292b46fb2de4f24cea830f8476f3e9bf298918",
+    "room": "shared",
+    "path": "originals/shared/source-09.png"
+  },
+  {
+    "id": "apt-10",
+    "name": "codex-clipboard-fddad131-123f-422a-9432-0b500de2cd05.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "edae2028f59df152143835447a3e3deaca6b17f3e4b00671aee9c4ff03017109",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-10.png"
+  },
+  {
+    "id": "apt-11",
+    "name": "codex-clipboard-ebc06899-e1a5-46af-8f17-a39796b57ef5.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "c6b7b328786db5ee44d6252d072b40e66ccb156132a8a46d9ec50a32c0935d1f",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-11.png"
+  },
+  {
+    "id": "apt-12",
+    "name": "codex-clipboard-6ad807c8-3726-4cc9-80ee-8c87207e3459.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "e90ccc677df4d26d967c18d94a423e2fab5462b52ec8a3ae5b2ece1e75ae28b3",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-12.png"
+  },
+  {
+    "id": "apt-13",
+    "name": "codex-clipboard-ed9f8b10-2cf3-45ce-9165-6736f2a1e806.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "c6b7b328786db5ee44d6252d072b40e66ccb156132a8a46d9ec50a32c0935d1f",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-11.png"
+  },
+  {
+    "id": "apt-14",
+    "name": "codex-clipboard-cba7f614-67b2-4dc8-85b0-e43a169a4a27.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "a10f40a7b8f762813d4eac43f2aafff76794cf628108b40ce2e5341975bf670f",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-14.png"
+  },
+  {
+    "id": "apt-16",
+    "name": "codex-clipboard-b81ea7d7-32d2-4e3a-a18a-21884dcc8cd7.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "2b3a5f6681687a6734b72818bd8f5a3a3f42ab23baafe0da58b4c50fba48c2b8",
+    "room": "living-room",
+    "path": "originals/living-room/source-16.png"
+  },
+  {
+    "id": "apt-17",
+    "name": "codex-clipboard-69a52c91-ff09-402d-9de5-21f12d5d4d13.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "1fa0b6452defd823eec5ed7d206feaa6ee78618f64f79e05db98f2033888367b",
+    "room": "kitchen",
+    "path": "originals/kitchen/source-17.png"
+  },
+  {
+    "id": "apt-18",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "dd0fd6dc8f74adf53183e7836a8bb523eb2d6eca7ac95b3e5944ef401c92c9ea",
+    "room": "kitchen",
+    "path": "originals/kitchen/source-18.png"
+  },
+  {
+    "id": "apt-19",
+    "name": "codex-clipboard-e49f2e67-2dfb-4040-aa1a-96b21d5a6a61.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "f5697d0d76f842a95470e7838e019200cd9ee087358158a4e5ceaec2d66db6fd",
+    "room": "kitchen",
+    "path": "originals/kitchen/source-19.png"
+  },
+  {
+    "id": "apt-20",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "54353501099a241eb1ca094f9de154e8a4bc4b47c6c796b4e894e034ac6d3269",
+    "room": "kitchen",
+    "path": "originals/kitchen/source-20.png"
+  },
+  {
+    "id": "apt-21",
+    "name": "codex-clipboard-d06bbe1a-e9cb-467b-a7b8-caa18a9da673.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "b4cb0aa1926715526a578747ed7c868d791921f432a817093f972e579798cd70",
+    "room": "living-room",
+    "path": "originals/living-room/source-21.png"
+  },
+  {
+    "id": "apt-22",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "12fe01dfe88241c5f0478fd82167d91abe262fbb41d5bab28b462b64e41a65d5",
+    "room": "living-room",
+    "path": "originals/living-room/source-22.png"
+  },
+  {
+    "id": "apt-23",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "2393f8698b0b524017c475179dd10228ad91894122795b6f839638afba624676",
+    "room": "living-room",
+    "path": "originals/living-room/source-23.png"
+  },
+  {
+    "id": "apt-24",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "66958e87182af7f4fb69f424bdbb95c722566f0f1ad38ea4f9aef58e559e1b46",
+    "room": "living-room",
+    "path": "originals/living-room/source-24.png"
+  },
+  {
+    "id": "apt-25",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "a2a469fa6dd49a147a44376476188c01cb6c16c3572a4dc7b258ab6348e290eb",
+    "room": "living-room",
+    "path": "originals/living-room/source-25.png"
+  },
+  {
+    "id": "apt-26",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "7af1ca8a354a9b343526751c37f07ac466ba0aa72330825470f1abdcdf4da4a8",
+    "room": "entryway",
+    "path": "originals/entryway/source-26.png"
+  },
+  {
+    "id": "apt-27",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "2eef269b0b84c575635d8255c7a05341dd5e3c2db137fc365d13a94ed6285cf5",
+    "room": "entryway",
+    "path": "originals/entryway/source-27.png"
+  },
+  {
+    "id": "apt-28",
+    "name": null,
+    "src": "attachment",
+    "ext": "png",
+    "hash": "fd160661ec03bfb68d0215cc4dc24b0f2d2a2a72019537e2d0d9c45e4cab5c97",
+    "room": "entryway",
+    "path": "originals/entryway/source-28.png"
+  },
+  {
+    "id": "apt-29",
+    "name": "codex-clipboard-06c6efd4-9f4f-4f42-b261-94888f808a6a.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "2bf8b245964096a23f2e8cb2f7dc8be955be25b98f4abf8745c1188775eb219c",
+    "room": "entryway",
+    "path": "originals/entryway/source-29.png"
+  },
+  {
+    "id": "apt-30",
+    "name": "codex-clipboard-723f3a24-372f-4e9c-a86a-0704828dde94.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "181bfd5d084fad0086043b8cc409c3b644d59d3617c5daad7bc0012680848e3a",
+    "room": "entryway",
+    "path": "originals/entryway/source-30.png"
+  },
+  {
+    "id": "apt-31",
+    "name": "codex-clipboard-cc459b9d-c872-41bd-aeae-7954504af581.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "4793e43adbf3142f41d5d53a51a724fca7bf9991fb6efe992095cbc07aa6b21e",
+    "room": "entryway",
+    "path": "references/keratile-loom-natural-store-sample.png"
+  },
+  {
+    "id": "apt-32",
+    "name": "codex-clipboard-4178961f-3210-4699-9037-f03db600a2be.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "4bcbc3253ddcea22b8cf79f878f1e9e591f1e94dfa139d2bba5c29597c28f46a",
+    "room": "entryway",
+    "path": "references/dark-metallic-mirror-reference.png"
+  },
+  {
+    "id": "apt-33",
+    "name": "codex-clipboard-52004176-6f17-4c2f-b4eb-19d8954b5459.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "dd53e630c5149a11b2b2cd31bda43a45ac9a65bc0d9a8874e2584fef0ae26a3a",
+    "room": "entryway",
+    "path": "originals/entryway/source-33.png"
+  },
+  {
+    "id": "apt-34",
+    "name": "codex-clipboard-d2af5134-7b5b-4e21-9dce-a2d75bfccbc5.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "b25b687b7a87d68ec6ea6aecd16746e326770bd7b21825779e66be3b951efad4",
+    "room": "entryway",
+    "path": "originals/entryway/source-34.png"
+  },
+  {
+    "id": "apt-35",
+    "name": "codex-clipboard-1fd255e3-7ead-46b8-8e2b-b5fce24684b2.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "7353a70361588cf8f7c3ca3ada3a11547ac08048ca59092c4f4900c9d3b61634",
+    "room": "entryway",
+    "path": "references/entryway-wall-tone-reference.png"
+  },
+  {
+    "id": "apt-36",
+    "name": "codex-clipboard-5ccea5ca-74bb-4914-b159-81434bf2139d.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "8192f5c08b7b7740855e36bd531407dd519e469c06d88fd7d1895b35b2de295e",
+    "room": "hallway",
+    "path": "originals/hallway/source-36.png"
+  },
+  {
+    "id": "apt-37",
+    "name": "codex-clipboard-1f4b174d-3f7b-418e-bc29-cad0c661eded.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "210351ee7e816b78ef4777518bc3eb064bc7ad420bb0a1c7b6c1610cde28ca1d",
+    "room": "hallway",
+    "path": "originals/hallway/source-37.png"
+  },
+  {
+    "id": "apt-38",
+    "name": "codex-clipboard-bfedac57-c045-42ff-b3bb-d75e30c03114.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "bc799f62adfc1d10b74066a64f060666213cc263f998a8f67aa0cbec7821b5d0",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-38.png"
+  },
+  {
+    "id": "apt-39",
+    "name": "codex-clipboard-fa579cef-8a1e-49d8-8132-f2cd1cc5ef56.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "917e9a3f0405e3ad87578b07e33b1b8a51a5437994f7ad33498839eace526f0a",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-39.png"
+  },
+  {
+    "id": "apt-40",
+    "name": "codex-clipboard-41ad17b8-650f-4900-a939-87a92597437f.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "3eddf6fad52f089e1da8a83d6b70731dbfea6ae6e73b49e57147c2d3fec803a7",
+    "room": "bedroom",
+    "path": "references/bedroom-glass-door-style-reference.png"
+  },
+  {
+    "id": "apt-41",
+    "name": "codex-clipboard-25997fe5-c7c9-4244-aec6-f98171096aa5.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "3c4a6bcd7109d3b15b5bd692b5b51cd8c8c685f87fbde02c096c5205e5c39439",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-41.png"
+  },
+  {
+    "id": "apt-42",
+    "name": "codex-clipboard-542563c6-39de-4a5e-acec-6fc445a28910.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "3f2d23ff238e56629566f3832ef4eba04ab495c1ea6145f4a8450ad63f155cf0",
+    "room": "bedroom",
+    "path": "originals/bedroom/source-42.png"
+  },
+  {
+    "id": "apt-43",
+    "name": "codex-clipboard-ed072fdb-7a93-41db-a0f7-24855d05fb08.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "7c5cc2887c6b8e22379989a9575500b7169f272e2382783707b93a810052e1f8",
+    "room": "bedroom",
+    "path": "references/sun-relief-style-reference.png"
+  },
+  {
+    "id": "apt-44",
+    "name": "codex-clipboard-a6969a11-d1a1-4a97-896d-cb1e7139ded5.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "6647dfa7a058eea131281d804ba6d268c9588b7b56b279d6debddb597979a054",
+    "room": "living-room",
+    "path": "originals/living-room/source-44.png"
+  },
+  {
+    "id": "apt-45",
+    "name": "codex-clipboard-2b358414-9997-41a5-8147-6af7dec81983.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "fa9d553c4ca21c71418e846bc75b83095ed9f22f8a218bfc1be141e02e4b8ceb",
+    "room": "kitchen",
+    "path": "originals/kitchen/source-45.png"
+  },
+  {
+    "id": "apt-46",
+    "name": "codex-clipboard-ed11f11b-d26b-411a-a161-cb649d6ef2af.png",
+    "src": "attachment",
+    "ext": "png",
+    "hash": "db488f020647c63b629f21543c1b3445d7850b44f87a6f97e7aa12dd28503de0",
+    "room": "living-room",
+    "path": "originals/living-room/source-46.png"
+  }
+]
