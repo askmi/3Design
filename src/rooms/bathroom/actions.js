@@ -215,7 +215,7 @@ function wetFilm(corners,values){
 }
 const water={},films={}
 {
- const slot=-1.3595,floorY=.0012,floorFilm=(x,z,radius,widen)=>wetFilm([[-.912,floorY,slot],[-.001,floorY,slot],[-.001,floorY,-.45],[-.912,floorY,-.45]],
+ const slot=-1.343,floorY=.0012,floorFilm=(x,z,radius,widen)=>wetFilm([[-.912,floorY,slot],[-.001,floorY,slot],[-.001,floorY,-.45],[-.912,floorY,-.45]],
   {hit:new V(x,0,z),radius,widen,way:z-slot,rain:1,flow:.30,heading:-1,sides:new T.Vector2(-.912,-.001)})
  const over=[],hand=[],hygienic=[],x=-.4565,z=-.994
  for(let j=0;j<7;j++)for(let i=0;i<Math.max(1,j*6);i++){
@@ -230,7 +230,7 @@ const water={},films={}
  }
  water.hand=[drops([...hand,...splash(hx,-.865,.10,200,.003)])];films.hand=floorFilm(hx,-.865,.17,.20)
  // The hand piece turns to the bowl, the lid opens, the spray ends inside the bowl.
- for(let k=0;k<26;k++){const a=k*2.4,r=.0022*Math.sqrt(k);jet2drops(hygienic,[.2065+r*Math.cos(a),.852+r*Math.sin(a),-.472],[.80+spread(.05),.12,.36+spread(.05)],.30,4,.0006)}
+ for(let k=0;k<26;k++){const a=k*2.4,r=.0022*Math.sqrt(k);jet2drops(hygienic,[.2437+r*Math.cos(a),.828+r*Math.sin(a),-.5417],[.696+spread(.05),.12,.610+spread(.05)],.2915,4,.0006)}
  water.hygienic=[drops(hygienic)]
  // The basin slopes to the slot at the wall, the water runs back along it.
  const sx=0,sz=1.281,bottom=z=>.876+.0678*(1.44-z),top=1.0085,foot=bottom(sz)

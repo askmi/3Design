@@ -8,9 +8,10 @@ import {loadMaterials,loadObjects,samplePath} from './materials.mjs'
 const read=file=>fs.readFileSync(file,'utf8'),source='src/rooms/bathroom/',textures='assets/textures/bathroom/'
 export async function buildViewer({standalone=false,out=site}={}){
  const add=async(name,data)=>{const url=emit(name,await data,{inline:standalone});return standalone?url:'../'+url}
- const [tile,board,washer,dryer,toilet]=await Promise.all([
+ const [tile,board,washer,dryer,sample,toilet]=await Promise.all([
   add('stone.jpg',fs.readFileSync(textures+'pamesa-erding-pearl.jpg')),add('woodeco.webp',lossless(textures+'woodeco.png')),
   add('washer.webp',lossless(textures+'dreame-l9-w1.png')),add('dryer.webp',lossless(textures+'dreame-l9-d1.png')),
+  add('woodeco-sample.webp',picture(textures+'woodeco.png',{width:132,quality:86})),
   add('toilet.bin',model('assets/models/bathroom/gsi-pura.bin'))
  ])
  const woods=await Promise.all(JSON.parse(read(source+'wood-options.json')).map(async({board,swatch,...option})=>{
@@ -28,7 +29,7 @@ export async function buildViewer({standalone=false,out=site}={}){
   return text.replace(mark,()=>value)
  },text)
  const scene=put(read(source+'scene.js'),{
-  '/*FILES*/ {}':JSON.stringify({tile,board,washer,dryer,toilet}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
+  '/*FILES*/ {}':JSON.stringify({tile,board,sample,washer,dryer,toilet}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
   '/*OBJECTS*/ {}':JSON.stringify(loadObjects()),'/*REFS*/ {}':JSON.stringify(refs),
   '/*SYSTEMS*/':read(source+'systems.js'),'/*ACTIONS*/':read(source+'actions.js')
  })
@@ -55,7 +56,7 @@ export async function buildViewer({standalone=false,out=site}={}){
   const [wideAvif,wideWebp,tallAvif]=await Promise.all([set('wide',[1280,1920,2880],'avif',62),set('wide',[1920],'webp',82),set('tall',[640,1170],'avif',62)])
   poster=`<picture id="poster"><source media="${portrait}" type="image/avif" srcset="${tallAvif}" ${tall}><source type="image/avif" srcset="${wideAvif}" ${wide}><img src="${wideWebp.split(' ')[0]}" alt="" fetchpriority="high" decoding="sync"></picture>`
   head=needed.map(url=>`<link rel="modulepreload" href="${url}">`).join('')
-   +[tile,board,washer,dryer].map(url=>`<link rel="preload" as="image" href="${url}" crossorigin>`).join('')+`<link rel="preload" as="fetch" href="${toilet}" crossorigin>`
+   +[tile,woods[0].texture,washer,dryer].map(url=>`<link rel="preload" as="image" href="${url}" crossorigin>`).join('')+`<link rel="preload" as="fetch" href="${toilet}" crossorigin>`
  }
  const html=put(read(source+'index.html'),{
   '<link rel="stylesheet" href="scene.css">':'<style>'+css+'</style>'+head,'<!--POSTER-->':poster,

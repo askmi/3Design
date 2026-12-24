@@ -1,14 +1,5 @@
 [
   {
-    "id": "H1386_40",
-    "code": "H1386 ST40",
-    "name": "Коричневый дуб Каселла",
-    "manufacturer": "EGGER",
-    "page": "https://www.egger.com/en/furniture-interior-design/decors/H1386_40?country=GE",
-    "board": "https://cdn.egger.com/img/pim/8854530818078/8854530850846/original.jpg?srcext=png&width=1536",
-    "swatch": "https://cdn.egger.com/img/pim/8854530687006/8854530719774/original.jpg?srcext=png&width=480"
-  },
-  {
     "id": "H1369_40",
     "code": "H1369 ST40",
     "name": "Тёмный дуб Каселла",
@@ -16,6 +7,15 @@
     "page": "https://www.egger.com/en/furniture-interior-design/decors/H1369_40?country=GE",
     "board": "https://cdn.egger.com/img/pim/8854529507358/8854529540126/original.jpg?srcext=png&width=1536",
     "swatch": "https://cdn.egger.com/img/pim/8854529376286/8854529409054/original.jpg?srcext=png&width=480"
+  },
+  {
+    "id": "H1386_40",
+    "code": "H1386 ST40",
+    "name": "Коричневый дуб Каселла",
+    "manufacturer": "EGGER",
+    "page": "https://www.egger.com/en/furniture-interior-design/decors/H1386_40?country=GE",
+    "board": "https://cdn.egger.com/img/pim/8854530818078/8854530850846/original.jpg?srcext=png&width=1536",
+    "swatch": "https://cdn.egger.com/img/pim/8854530687006/8854530719774/original.jpg?srcext=png&width=480"
   },
   {
     "id": "H3158_19",

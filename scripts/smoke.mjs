@@ -36,7 +36,7 @@ assert.ok(Math.abs(heightOf(worktop,'min')-.852)<.00001)
 const appliances=json.nodes.filter(node=>node.name==='Корпус машины под столешницей')
 assert.equal(appliances.length,2)
 for(const node of appliances)assert.ok(Math.abs(heightOf(node,'max')-heightOf(worktop,'min'))<.00001)
-const vanity=json.nodes.find(node=>node.name==='PS3143BW • фасад под умывальником')
+const vanity=json.nodes.find(node=>node.name==='МДФ • фасад под умывальником')
 assert.ok(Math.abs(heightOf(vanity,'min')-.3)<.00001)
 const placeOf=node=>node.translation??node.matrix?.slice(12,15)??[0,0,0]
 // Floor tiles 1200 × 600, whole across the shower: the only lengthwise joint is to the right of it.
@@ -47,9 +47,9 @@ const tiles=json.nodes.filter(node=>node.name==='Плитка пола').map(nod
 assert.ok(tiles.length>=8&&tiles.every(t=>t.x1-t.x0<1.2001&&t.z1-t.z0<.6001),'Плитка пола больше 1200 × 600')
 const inShower=tiles.filter(t=>t.z0<-.7&&t.x0<-.5)
 assert.ok(inShower.length>=2&&inShower.every(t=>t.x0<-.91&&t.x1>-.003),'В душе есть продольный шов')
-const woods=json.materials.filter(m=>m.name?.includes('PS3143BW'))
+const woods=json.materials.filter(m=>m.name==='EGGER H1369 ST40')
 assert.equal(woods.length,3)
-for(const m of woods){assert.ok(m.pbrMetallicRoughness.baseColorFactor[0]<.7);assert.ok(m.pbrMetallicRoughness.baseColorTexture)}
+for(const m of woods)assert.ok(m.pbrMetallicRoughness.baseColorTexture)
 const objects=loadObjects(),catalog=new Map(loadMaterials().map(item=>[item.id,item]))
 // The graphics card draws the pages, SOFTWARE_GL=1 is for a computer without one and is several times slower.
 const {server,url}=await serve(0,site),b=await chromium.launch({channel:'chrome',args:process.env.SOFTWARE_GL?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]})
@@ -191,7 +191,8 @@ async function galleryAndDecors(){
  await openPicker()
  assert.equal(await options.count(),11)
  assert.equal(await options.first().getAttribute('aria-pressed'),'true')
- assert.match(await options.first().textContent(),/Твой образец · WOODECO · PS3143BW/)
+ assert.match(await options.first().textContent(),/Тёмный дуб Каселла.*EGGER · H1369 ST40/)
+ assert.match(await options.nth(1).textContent(),/Твой образец · WOODECO · PS3143BW/)
  await p.locator('#wood-options img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())))
  await p.screenshot({path:'.preview/mdf-mobile.png'})
  await p.keyboard.press('Escape')
@@ -450,7 +451,7 @@ async function popupsAndExport(){
  const {options,openPicker,snapshot,card,openView,pointOf,showPart,hidden}=tools(p)
  const original=await snapshot()
  await openPicker()
- await options.nth(1).click()
+ await options.nth(2).click()
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  await openView('Душ')
  await p.screenshot({path:'.preview/mdf-casella.png'})
@@ -516,7 +517,7 @@ async function popupsAndExport(){
  assert.deepEqual(await snapshot(),original)
  await p.mouse.move(...await pointOf('Дверь','wc-cabinet'))
  await p.keyboard.down('Meta')
- await showPart('wc-cabinet','PS3143BW')
+ await showPart('wc-cabinet','H1369 ST40')
  // The door is a hidden door with its own finish, not a board.
  await p.mouse.move(...await pointOf('Дверь','door'))
  await showPart('door','ProfilDoors Invisible')

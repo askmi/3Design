@@ -6,7 +6,9 @@ import {Callouts,css,drawn,flat,flowMark,halftone,inkOf,networks,paper,setSheet,
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 // Addresses come from the build. Everything the first frame needs starts loading at once.
 const files=/*FILES*/ {},texture=url=>new T.TextureLoader().loadAsync(url)
-const loading=Promise.all([files.tile,files.board,files.washer,files.dryer].map(texture))
+// The room opens with the first decor of wood-options.json.
+const [defaultWood,...otherWoods]=/*WOOD_OPTIONS*/ []
+const loading=Promise.all([files.tile,defaultWood.texture,files.washer,files.dryer].map(texture))
 const toiletData=fetch(files.toilet).then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 // Work the first frame does not show (inside of closed machines and cabinet) runs in idle time, a few milliseconds at a time.
 const work=[]
@@ -45,7 +47,7 @@ R.toneMappingExposure=.89
 const roomBackground=new T.Color(0x39332f);scene.background=roomBackground
 const env=new T.PMREMGenerator(R).fromScene(new RoomEnvironment(),.04)
 scene.environment=env.texture
-const [tileMap,board,...photoSet]=await loading
+const [tileMap,startWood,...photoSet]=await loading
 function tex(t){t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.MirroredRepeatWrapping;t.anisotropy=8;return t}
 // A texture drawn by code; without draw it stays empty until idle work fills it.
 function painted(w,h,draw,props){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;draw?.(canvas.getContext('2d'),w,h);return Object.assign(new T.CanvasTexture(canvas),props)}
@@ -54,14 +56,14 @@ tex(tileMap)
 // One physical scale across doors, cabinet and vanity, including their sides.
 const originalWood={
  id:'woodeco',name:'Ambiente Noce Oak',code:'PS3143BW',manufacturer:'WOODECO',
- thumbnail:board.image.src
+ thumbnail:files.sample
 }
-const woodCatalog=[originalWood,...(/*WOOD_OPTIONS*/ [])]
+const woodCatalog=[defaultWood,originalWood,...otherWoods]
 const density=1800, atlasW=1536, atlasH=2048
-function oakMap(){
+function oakMap(image){
  const canvas=document.createElement('canvas');canvas.width=atlasW;canvas.height=atlasH
  const ctx=canvas.getContext('2d',{willReadFrequently:true})
- ctx.drawImage(board.image,0,0)
+ ctx.drawImage(image,0,0)
  const source=ctx.getImageData(0,0,514,684).data
  const pixels=ctx.createImageData(atlasW,atlasH),dst=pixels.data
  const smooth=t=>t*t*(3-2*t)
@@ -95,7 +97,17 @@ function oakMap(){
  map.wrapS=T.MirroredRepeatWrapping;map.wrapT=T.RepeatWrapping // the pair of cabinet doors is a little wider than the sample
  return map
 }
-const oak=oakMap()
+// The portrait catalogue image is approximately 2.311 m along the grain.
+// Use its own aspect ratio for the width and preserve the mesh UV scale.
+function catalogueMap(map){
+ const height=2.311,width=height*map.image.width/map.image.height
+ map.repeat.set(atlasW/density/width,atlasH/density/height)
+ map.offset.set((1-map.repeat.x)/2,(1-map.repeat.y)/2)
+ return tex(map)
+}
+const startMap=catalogueMap(startWood)
+let oak // drawn from the photo of the sample when it is chosen for the first time
+const woodMap=async option=>option===originalWood?oak??=oakMap((await texture(files.board)).image):catalogueMap(await texture(option.texture))
 const mode={value:0},lampLevel={value:0} // LED strips and ceiling lamps; the evening is strips only
 // Openings in the finish: the flush box in its wall and the drums of both machines (x, y, radius, front z).
 const holeMin={value:new V(9,9,9)},holeMax={value:new V(9,9,9)},drums={value:[new T.Vector4(9,9,0,9),new T.Vector4(9,9,0,9)]}
@@ -174,7 +186,7 @@ function dimWood(s){
  #include <opaque_fragment>`)
 }
 function wood(name){
- const material=new T.MeshBasicMaterial({map:oak,color:0xd0cecc,toneMapped:false});material.onBeforeCompile=dimWood
+ const material=new T.MeshBasicMaterial({map:startMap,toneMapped:false});material.onBeforeCompile=dimWood
  material.name=name
  return material
 }
@@ -257,7 +269,7 @@ box(0,-.036,.425,1.826,.04,2.05,grout);box(-.4565,-.036,-1.001,.913,.04,.802,gro
 // One lengthwise joint, 287 mm to the right of the middle: the shower is 913 wide, so there is no joint in it beside the wall.
 {
  const kept=idx,joint=-.913+1.2,line=.0015
- for(const [x0,x1] of [[-.913,joint],[joint,.913]])for(let from=-1.357;from<1.45;from+=.6){
+ for(const [x0,x1] of [[-.913,joint],[joint,.913]])for(let from=-1.3385;from<1.45;from+=.6){
   // Beside the shower the floor ends under the WC unit.
   const shower=from<-1.3,right=shower?Math.min(x1,0):x1,to=Math.min(1.45,from+.6),start=x0<0?from:Math.max(from,-.62)
   if(right>x0&&to>start)box((x0+right)/2,-.011,(start+to)/2,right-x0-line,.022,to-start-line).name='Плитка пола'
@@ -279,13 +291,34 @@ box(-.365,1.3,-.068,.623,2.6,.136)
 box(-.365,.545,.065,.623,1.09,.134);box(-.365,1.995,.065,.623,1.21,.134)
 box(-.365,1.384,.11,.610,.009,.012,led)
 part='shower-drain'
-// The full width between the two returns. Grate level is flush with tile.
-box(-.510,-.008,.1545,.913,.014,.045,black).name='Пристенный трап • 913 × 45 мм'
-box(-.510,-.0035,.155, .907,.007,.031,stone,.0008).name='Вставка трапа • Erding Pearl'
+// Alca APZ16-850: the trough is 850 × 60 mm, its flange of 910 mm lies under the tile. The grate holds a strip of the floor tile.
+{
+ const steel=mat(0xbdbcb8,.42,.45),x=-.510,z=.165
+ steel.name='Alca • нержавеющая сталь'
+ box(x,-.009,z,.847,.012,.057,black).name='Пристенный трап Alca • 850 × 60 мм'
+ for(const side of [-1,1]){box(x,-.007,z+side*.02925,.850,.0145,.0015,steel);box(x+side*.42425,-.007,z,.0015,.0145,.057,steel)}
+ box(x,-.0045,z,.839,.007,.048,steel).name='Решётка под плитку'
+ box(x,-.0035,z,.837,.007,.046,stone).name='Вставка трапа • Erding Pearl'
+ const kept=idx
+ part='floor-tile'
+ for(const side of [-1,1])box(x+side*.4412,-.011,.164,.0298,.022,.0625).name='Подрезка пола у трапа'
+ idx=kept
+}
 const startShower=g.children.length
 part='overhead-shower'
-rod(-.51,2.295,.14,.045,.018,black,'z');pipe([[-.51,2.295,.14],[-.51,2.295,.475],[-.51,2.28,.526],[-.51,2.21,.54]],.011)
-rod(-.51,2.202,.54,.164,.018);rod(-.51,2.19,.54,.151,.008,mix)
+// DeRicci DE-80003-MG on the arm DE-530L-SH-MG: a straight tube, a mitred corner, a thin disc. Sizes are taken from the photos.
+{
+ const x=-.51,y=2.295,z=.54,r=.0115
+ rod(x,y,.134,.031,.004,black,'z').name='Верхний душ • розетка'
+ // Both tubes end in the plane of the mitre.
+ const tube=(length,m)=>{const geometry=new T.CylinderGeometry(r,r,length,48,1,true),p=geometry.attributes.position;return {geometry,p,length}}
+ const across=tube(z-.134),down=tube(.058)
+ across.geometry.rotateX(pi/2).translate(x,y,(z+.134)/2);down.geometry.translate(x,y-.029,z)
+ for(let i=0;i<across.p.count;i++)if(across.p.getZ(i)>z-.01)across.p.setZ(i,z+across.p.getY(i)-y)
+ for(let i=0;i<down.p.count;i++)if(down.p.getY(i)>y-.01)down.p.setY(i,y+down.p.getZ(i)-z)
+ mesh(across.geometry,black,0,0,0).name='Верхний душ • кронштейн';mesh(down.geometry,black,0,0,0)
+ rod(x,2.228,z,.0155,.022);rod(x,2.202,z,.164,.018).name='Верхний душ • лейка'
+}
 for(let j=1;j<7;j++)for(let i=0;i<j*6;i++)rod(-.51+.022*j*Math.sin(i*pi/3/j),2.185,.54+.022*j*Math.cos(i*pi/3/j),.0022,.003)
 // DeRicci DE-530: 70 mm plates, 42 mm knobs, 100 mm pitch. Other sizes are scaled from the maker's drawing and photo.
 const showerPitch=.1,centerControl=-.469,showerY=.946,showerZ=.132
@@ -320,7 +353,7 @@ box(.4675,2.598,.17,.8825,.004,.22,dark);box(.4675,1.393,.17,.8825,.006,.22,dark
 for(const [x,w] of [[.0225,.007],[.916,.014]])box(x,1.994,.17,w,1.208,.22,dark)
 {
  const [left,right]=[.23825,.69475].map(x=>box(x,1.995,.295,.4535,1.202,.03,noce,.0015))
- left.name=right.name='PS3143BW • фасад до угла'
+ left.name=right.name='МДФ • фасад до угла'
  const a=hinge(.0115,0,.310,[left,box(.4665,1.995,.295,.003,1.202,.029,black)]),b=hinge(.9215,0,.310,[right])
  mechanism('wc-cabinet',t=>{a.rotation.y=-1.75*t;b.rotation.y=1.52*t})
 }
@@ -333,21 +366,33 @@ for(const [x,w,name] of [[.4255,.145,'Большой смыв'],[.5405,.079,'М�
  mechanism(button.userData.key,t=>{button.position.z=out-.0050*t},.10)
 }
 part='hygienic-shower'
-function hygienicShower(x,y,z,h){
- const L=.468,title='Гигиенический душ'
- rod(x,y,z+.005,.031,.010,black,'z').name=title+' • единый вывод и держатель'
- rod(x,y,z+.042,.020,.072,black,'z')
- rod(x,y,z+.076,.019,.038)
- const hand=[rod(x,y+h*.31,z+.076,.013,h)]
- rod(x,y-h*.19-.010,z+.076,.011,.024,jet)
- rod(x,y-.028,z+.031,.011,.027,jet)
- const a=y-h*.19-.021
- pipe([[x,a,z+.076],[x+.003,a-.048,z+.078],[x+.041,y-L*.54,z+.108],[x+.050,y-L+.065,z+.113],[x,y-L,z+.094],[x-.052,y-L+.066,z+.07],[x-.044,y-L*.51,z+.039],[x-.002,y-.092,z+.032],[x,y-.04,z+.031]],.0058).name=title+' • шланг к держателю'
- hand.push(rod(x,y+h*.79,z+.089,.015,.049,black,'z'))
- box(x,y+.083,z+.060,.013,.068,.008,black,.002).rotation.x=-.13
- const swivel=hinge(x,0,z+.076,hand);mechanism('hygienic-shower',t=>{swivel.rotation.y=1.15*t},.45)
+// Bochmann CK-P07B by the owner's photos: the body stands 82 mm out of the wall, the holder is screwed into its side.
+{
+ const x=.1845,y=.728,z=.31,hx=x+.048,hz=z+.040,head=y+.100,title='Гигиенический душ'
+ const matt=mat(0x1b1b1a,.5,.22);matt.name='Bochmann • чёрный матовый'
+ rod(x,y,z+.002,.0325,.004,matt,'z').name=title+' • розетка'
+ rod(x,y,z+.034,.018,.060,matt,'z').name=title+' • корпус'
+ rod(x,y,z+.0645,.0168,.002,jet,'z');rod(x,y,z+.074,.0187,.017,matt,'z').name=title+' • ручка'
+ rod(x,y-.034,z+.074,.003,.036,matt)
+ rod(x+.0365,y,hz,.0125,.043,matt,'x').name=title+' • держатель'
+ const hand=[rod(hx,y+.039,hz,.0105,.102,matt),rod(hx,y+.0155,hz,.0128,.005,matt),
+  rod(hx-.0015,head,hz,.0117,.047,matt,'x'),rod(hx-.0255,head,hz,.0128,.003,matt,'x'),rod(hx-.0272,head,hz,.0098,.0008,jet,'x')]
+ hand[0].name=title+' • лейка'
+ const lever=box(hx+.0265,head-.019,hz,.0035,.044,.017,matt,.0016);lever.rotation.z=.10;lever.name=title+' • рычаг'
+ hand.push(rod(hx+.0235,head,hz,.0121,.004,matt,'x'),lever)
+ rod(hx,y-.024,hz,.0098,.024,matt);rod(x,y-.028,z+.022,.0098,.022,matt)
+ const mid=(x+hx)/2,hose=pipe([[hx,y-.034,hz],[hx,y-.12,hz],[hx-.001,y-.33,hz-.003],[mid+.016,y-.412,hz-.006],[mid,y-.430,hz-.009],[mid-.016,y-.412,hz-.012],[x+.001,y-.33,z+.025],[x,y-.12,z+.022],[x,y-.037,z+.022]],.0076,matt,800)
+ hose.name=title+' • шланг'
+ // The hose is corrugated, a rib every 4 mm.
+ const at=hose.geometry.attributes.position,centre=new V(),v=new V()
+ for(let ring=0;ring<=800;ring+=4){
+  centre.set(0,0,0);for(let i=0;i<14;i++)centre.add(v.fromBufferAttribute(at,ring*15+i))
+  centre.divideScalar(14)
+  for(let i=0;i<15;i++){v.fromBufferAttribute(at,ring*15+i).lerp(centre,.13);at.setXYZ(ring*15+i,v.x,v.y,v.z)}
+ }
+ hose.geometry.computeVertexNormals()
+ const swivel=hinge(hx,0,hz,hand);mechanism('hygienic-shower',t=>{swivel.rotation.y=2.42*t},.6)
 }
-hygienicShower(.1845,.728,.31,.157)
 // Factory geometry of the Pura 50, with the Ardesia colour from GSI's material selector.
 const ardesia=mat(0x3c3c3b,.42,.035),seat=mat(0x373736,.39,.04)
 ardesia.name='GSI • Ardesia Matt 881626';seat.name='Pura • Ardesia'
@@ -584,7 +629,7 @@ const frontHeight=worktopUnderside-shelfBottom
  for(const x of [-1,1])box(x*(.653-t)/2,y,.386,t,H,.718,shelfNoce,.002).name='Подвесная полка • просвет 300 мм'
  box(0,shelfBottom+t/2,.386,.653-2*t,t,.718,shelfNoce);box(0,y,.036,.62,H-.01,.016,inside)
  box(0,shelfBottom-.003,.655,.570,.006,.010,led).name='Подсветка под тумбой'
- const drawer=[box(0,y,.757,.655,H,.024,shelfNoce,.002)];drawer[0].name='PS3143BW • фасад под умывальником'
+ const drawer=[box(0,y,.757,.655,H,.024,shelfNoce,.002)];drawer[0].name='МДФ • фасад под умывальником'
  drawer.push(box(0,shelfBottom+.041,.40,.588,.012,.678,inside),box(0,shelfBottom+.13,.066,.588,.189,.012,inside))
  for(const x of [-1,1])drawer.push(box(x*.300,shelfBottom+.13,.40,.012,.19,.68,inside))
  for(let i=0;i<3;i++)drawer.push(box(-.16,shelfBottom+.064+i*.05,.52,.23,.044,.36,i%2?linen:plain(0xe9e1d6,.95),.018))
@@ -956,7 +1001,7 @@ for(const button of document.querySelectorAll('#views button'))button.onclick=()
 const picker=$('#wood-picker'), woodToggle=$('#wood-toggle'), woodStatus=$('#wood-status')
 const woodButtons=new Map()
 const originalNames=woods.map(material=>material.name)
-let selectedWood=originalWood, selectedMap=oak, woodRequest=0
+let selectedWood=defaultWood, selectedMap=startMap, woodRequest=0
 function applyWood(option,map){
  selectedWood=option
  selectedMap=map
@@ -984,14 +1029,7 @@ async function chooseWood(option){
  woodStatus.textContent='Загружаю '+option.name+'…'
  $('#save').disabled=true
  try{
-  const map=option===originalWood?oak:tex(await new T.TextureLoader().loadAsync(option.texture))
-  if(option!==originalWood){
-   // The portrait catalogue image is approximately 2.311 m along the grain.
-   // Use its own aspect ratio for the width and preserve the mesh UV scale.
-   const height=2.311,width=height*map.image.width/map.image.height
-   map.repeat.set(atlasW/density/width,atlasH/density/height)
-   map.offset.set((1-map.repeat.x)/2,(1-map.repeat.y)/2)
-  }
+  const map=await woodMap(option)
   if(request!==woodRequest){
    if(map!==oak)map.dispose()
    return
@@ -1017,7 +1055,7 @@ for(const option of woodCatalog){
  woodButtons.set(option.id,button)
  $('#wood-options').append(button)
 }
-applyWood(originalWood,oak)
+applyWood(defaultWood,startMap)
 woodToggle.disabled=false
 
 // Every option lives in the top right corner: a short name with a list under it.
@@ -1173,7 +1211,9 @@ can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.c
  else if(topView){camera.position.x+=dx*.003;camera.position.z+=dy*.003}
  else{yaw-=dx*.004;pitch=T.MathUtils.clamp(pitch-dy*.004,-1.52,1.52);camera.rotation.set(pitch,yaw,0,'YXZ')}
  dirty=true}
-can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();camera.fov=T.MathUtils.clamp(camera.fov+e.deltaY*(topView?.005:planView?.015:.035),topView?4:planView?7:25,planView?60:110);camera.updateProjectionMatrix();dirty=true}
+function zoom(angle){camera.fov=T.MathUtils.clamp(angle,topView?4:planView?7:25,planView?60:110);camera.updateProjectionMatrix();dirty=true}
+// A pinch on a trackpad comes as a wheel with Control and tiny steps.
+can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();zoom(e.ctrlKey?camera.fov*Math.exp(e.deltaY*.01):camera.fov+e.deltaY*(topView?.005:planView?.015:.035))}
 addEventListener('resize',resize)
 const code=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'})[e.code]||e.code.slice(3).toLowerCase()
 onkeydown=e=>{
@@ -1250,7 +1290,7 @@ window.act=(id,name='')=>act([...parts.keys()].find(mesh=>parts.get(mesh)===id&&
 // Capture a close-up of each wood surface for render and regression checks.
 window.captureWood=id=>{
  const w=264,h=338
- const mesh=model.getObjectByName(['Скрытая дверь • ProfilDoors Invisible','PS3143BW • фасад до угла','PS3143BW • фасад под умывальником'][id])
+ const mesh=model.getObjectByName(['Скрытая дверь • ProfilDoors Invisible','МДФ • фасад до угла','МДФ • фасад под умывальником'][id])
  const cam=new T.OrthographicCamera(-w/2/density,w/2/density,h/2/density,-h/2/density,.001,1)
  const point=mesh.localToWorld(new V(0,id===0?.23:0,0))
  cam.quaternion.copy(mesh.getWorldQuaternion(new T.Quaternion()))
