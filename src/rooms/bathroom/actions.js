@@ -8,10 +8,15 @@ function settle(){for(const m of Object.values(mechanisms)){m.t=m.target;m.apply
 options('light',value=>{
  const night=value==='evening'
  mode.value=night?1.15:1
- sky.intensity=night?.29:.91
- scene.environmentIntensity=night?.13:.225
- waterLight.value=night?.55:1
- lamps.forEach(light=>{light.intensity=night?.74:1.58})
+ // Evening: the ceiling lamps are off, only the strips are on.
+ lampLevel.value=night?0:1
+ lampGlass.color.set(night?0x5d5349:led.color)
+ lamps.forEach(light=>{light.intensity=night?0:1.58})
+ coveLight.intensity=night?.3:.55 // the strip itself is even, without a hot spot in the middle
+ stripLights.forEach(light=>{light.intensity=night?light.userData.evening:0})
+ sky.intensity=night?.24:.91
+ scene.environmentIntensity=night?.07:.225
+ waterLight.value=night?.42:1
  dirty=true
 })
 
@@ -55,7 +60,7 @@ options('xray',value=>{
 
 // Water. The room is simple enough to trace reflections analytically: ceiling, walls and the four lamps.
 const waterLight={value:1}
-const roomGLSL=`uniform float light;
+const roomGLSL=`uniform float light,lampLevel;
 vec3 room(vec3 p,vec3 d){
  vec3 wall=vec3(.62,.57,.51);
  if(d.y<=.02)return wall*.7*light;
@@ -65,14 +70,14 @@ vec3 room(vec3 p,vec3 d){
  float g=0.;
  g+=exp(-dot(q.xz-vec2(-.55,-.875),q.xz-vec2(-.55,-.875))/.012);g+=exp(-dot(q.xz-vec2(.55,-.32),q.xz-vec2(.55,-.32))/.012);
  g+=exp(-dot(q.xz-vec2(-.55,.84),q.xz-vec2(-.55,.84))/.012);g+=exp(-dot(q.xz-vec2(.55,.84),q.xz-vec2(.55,.84))/.012);
- return c*light+vec3(6.,5.6,5.)*g;
+ return c*light+vec3(6.,5.6,5.)*g*lampLevel;
 }
 `
 const premultiplied={transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}
 // Drops fly on ballistic paths. A drop is a camera-facing streak as long as its way during one film frame.
 const viewHeight={value:900}
 const dropMaterial=new T.ShaderMaterial({
- ...premultiplied,side:T.DoubleSide,uniforms:{clock,viewHeight,light:waterLight},
+ ...premultiplied,side:T.DoubleSide,uniforms:{clock,viewHeight,light:waterLight,lampLevel},
  vertexShader:`attribute vec3 origin,speed;attribute vec4 drop;uniform float clock,viewHeight;varying vec2 at;varying float cover;
  vec3 path(float t){return origin+speed*t+vec3(0.,-4.9*t*t,0.);}
  void main(){
@@ -169,7 +174,7 @@ const filmShader={
 }
 function wetFilm(corners,values){
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(corners.flat(),3));geo.setIndex([0,1,2,0,2,3])
- const uniforms={clock,light:waterLight,amount:{value:0}};for(const k in values)uniforms[k]={value:values[k]}
+ const uniforms={clock,light:waterLight,lampLevel,amount:{value:0}};for(const k in values)uniforms[k]={value:values[k]}
  const o=new T.Mesh(geo,new T.ShaderMaterial({...premultiplied,...filmShader,side:T.DoubleSide,uniforms}));o.visible=false;o.renderOrder=4;scene.add(o);return o
 }
 const water={},films={}
@@ -194,7 +199,7 @@ const water={},films={}
  // The basin slopes to the slot at the wall, the water runs back along it.
  const sx=0,sz=1.281,bottom=z=>.876+.0678*(1.44-z),top=1.0085,foot=bottom(sz)
  const profile=[];for(let i=0;i<=40;i++){const s=i/40*(top-foot),k=top-foot-s;profile.push(new T.Vector2(.0068*Math.pow(.25/(.25+19.6*s),.25)+.0045*Math.exp(-k/.0016),top-s))}
- const stream=new T.Mesh(new T.LatheGeometry(profile,32),new T.ShaderMaterial({...premultiplied,uniforms:{clock,light:waterLight},
+ const stream=new T.Mesh(new T.LatheGeometry(profile,32),new T.ShaderMaterial({...premultiplied,uniforms:{clock,light:waterLight,lampLevel},
   vertexShader:`uniform float clock;varying vec3 at,n;
   void main(){float s=1.0085-position.y,k=smoothstep(.03,.12,s);vec3 o=normalize(vec3(normal.x,0.,normal.z)+1e-6);
   float wave=sin(position.y*330.+clock*60.)*.6+sin(position.y*190.+clock*41.+o.x*2.)*.4;
@@ -275,6 +280,7 @@ function animate(dt){
  for(const id in films)soak(id,dt)
  if(flowing.size)dirty=true
 }
+window.lightState=()=>({lamps:lamps.map(l=>l.intensity),lens:lampGlass.color.getHex(),strip:led.color.getHex(),stripLevel:mode.value,lampGlow:lampLevel.value,sky:sky.intensity,environment:scene.environmentIntensity,bounce:stripLights.map(l=>l.intensity)})
 window.sceneState=()=>({open:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&!id.startsWith('key: ')),pressed:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&id.startsWith('key: ')).map(id=>id.slice(5)),moving:Object.values(mechanisms).some(m=>m.t!==m.target),water:[...flowing],xray})
 window.settle=settle
 // Turns the camera and counts the pixels that change when only the near plane moves: surfaces in one plane flicker, all others stay.

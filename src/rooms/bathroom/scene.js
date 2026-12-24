@@ -63,16 +63,16 @@ function oakMap(){
  return map
 }
 const tall=oakMap(),wide=tall,short=tall
-const mode={value:1}
+const mode={value:1},lampLevel={value:1} // LED strips and ceiling lamps; the evening is strips only
 // Openings in the finish: the flush box in its wall and the drums of both machines (x, y, radius, front z).
 const holeMin={value:new V(9,9,9)},holeMax={value:new V(9,9,9)},drums={value:[new T.Vector4(9,9,0,9),new T.Vector4(9,9,0,9)]}
 function mat(color,roughness=.5,metalness=0,props={}){
  const m=new T.MeshStandardMaterial({color,roughness,metalness,...props})
  m.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{ledLevel:mode,holeMin,holeMax,drums})
+ Object.assign(s.uniforms,{ledLevel:mode,lampLevel,holeMin,holeMax,drums})
  s.vertexShader='varying vec3 roomPos;\n'+s.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nroomPos=(modelMatrix*vec4(transformed,1.)).xyz;')
  s.fragmentShader=`varying vec3 roomPos;
- uniform float ledLevel;
+ uniform float ledLevel,lampLevel;
  uniform vec3 holeMin,holeMax;
  uniform vec4 drums[2];
  float sq(float a){return a*a;}
@@ -83,7 +83,10 @@ function mat(color,roughness=.5,metalness=0,props={}){
  for(int i=0;i<2;i++)if(roomPos.z>drums[i].w&&roomPos.z<1.40&&distance(roomPos.xy,drums[i].xy)<drums[i].z)discard;`).replace('#include <opaque_fragment>',`
  vec3 p=roomPos;float x=p.x,y=p.y,z=p.z;
  float side=.913-abs(x), rear=min(1.45-z,abs(z+(x>.087?.600:1.402))), top=2.6-y;
- float ao=1.-.36*fade(y,.08)-.21*fade(top,.11)-.21*fade(side,.085)-.18*fade(rear,.09);
+ // The ceiling floats off the towel-rail wall and the shower wall: light instead of a dark corner there.
+ bool westWall=abs(x+.9133)<.0007 && z<1.30, showerWall=abs(z+1.4023)<.0007 && x<.0875, floating=westWall||showerWall, ceilingEdge=y>2.5995&&x<.0875&&z<1.2999;
+ if(ceilingEdge){side=.913-x;rear=1.45-z;}
+ float ao=1.-.36*fade(y,.08)-(floating?0.:.21*fade(top,.11))-.21*fade(side,.085)-.18*fade(rear,.09);
  if(y<.02){ao*=1.-.77*fade(max(.80-z,0.),.075)*smoothstep(.25,.37,abs(x));ao*=1.-.58*exp(-sq((x-.512)/.242)-sq((z+.35)/.34));}
  if(z>.85 && y<.30)ao*=1.-(.59-.46*fade(z-.85,.29))*(1.-smoothstep(.306,.35,abs(x)));
  bool niche=(z< -1.401 && x<.084 && x>-.622)||(z<-.6001 && x>.1186 && x<.8985);
@@ -93,7 +96,7 @@ function mat(color,roughness=.5,metalness=0,props={}){
  if(z<-.5999 && x<.09)ao*=1.-.20*fade(x-.087,.09)-.15*fade(1.402+z,.06);
  if(abs(x-.087)<.0003 && z<-.599)ao*=.86-.25*smoothstep(.6,1.403,-z);
  if(z< -1.399 && x<.085)ao*=1.-.29*fade(x-.085,.083);
- if(abs(x)>.91)ao*=1.-.23*fade(z+.60,.14)-.19*fade(z-1.447,.12);
+ if(abs(x)>.91)ao*=1.-.23*fade(z+.60,.14)*(x<0.?lampLevel:1.)-.19*fade(z-1.447,.12);
 
 
 
@@ -114,19 +117,35 @@ function mat(color,roughness=.5,metalness=0,props={}){
  if(z>1.30 && y>1.1165 && y<2.6005 && abs(x)>.6125 && abs(x)<.6135)gl+=1.05*fade(2.72-y,.42);
  if(niche)gl+=1.72*fade(1.39-y,.102)*smoothstep(1.065,1.095,y)*(1.-smoothstep(1.385,1.393,y));
  if(z>1.3005 && abs(x)>.624 && y>1.1165){float h=mod(2.608-y,.4941666667);gl+=fade(h,.155)*smoothstep(1.30,1.365,z);}
- if(abs(x)>.91)gl+=.46*fade(top,.53)*(fade(z-.82,.38)+fade(z+.85,.38));
- if(y<.02)gl+=.09*fade(abs(z)-.96,.6);
- outgoingLight=outgoingLight*clamp(ao,.22,1.)+diffuseColor.rgb*vec3(1.,.46,.15)*gl*ledLevel*1.5;
+ float cove=y>2.6?2.1:1.15*fade(2.6-y,.075)+.62*fade(2.6-y,.42);
+ if(westWall||showerWall)gl+=cove;
+ else if(y>2.6005&&x<.0871&&z<1.2995&&(x<-.86||z<-1.35))gl+=1.3;
+ if(abs(x-.087)<.0006&&z<-.6)gl+=.75*fade(z+1.402,.13)*fade(2.6-y,.34);
+ if(z>.62&&y<.2975&&abs(x)<.44){float under=exp(-sq((z-.94)/.17))*exp(-sq(max(abs(x)-.27,0.)/.07));
+  gl+=y<.02?.85*under:abs(x)>.29&&abs(x)<.325&&z>.862?.55*exp(-sq((z-.94)/.17))*fade(.30-y,.16):0.;}
+ float lampGlow=0.;
+ if(abs(x)>.91)lampGlow+=.46*fade(top,.53)*(fade(z-.82,.38)+fade(z+.85,.38));
+ if(y<.02)lampGlow+=.09*fade(abs(z)-.96,.6);
+ outgoingLight=outgoingLight*clamp(ao,.22,1.)+diffuseColor.rgb*vec3(1.,.46,.15)*(gl*ledLevel+lampGlow*lampLevel)*1.5;
  #include <opaque_fragment>`)
  };return m}
 const woods=[]
+// Wood keeps its catalogue colour by day. In the evening it dims with the room and picks up the strips next to it.
+function dimWood(s){
+ Object.assign(s.uniforms,{lampLevel})
+ s.vertexShader='varying vec3 roomPos;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nroomPos=(modelMatrix*vec4(transformed,1.)).xyz;')
+ s.fragmentShader='varying vec3 roomPos;uniform float lampLevel;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ float near=.30*exp(-abs(roomPos.z-1.3)/.55)+.12*exp(-max(roomPos.x+.9,0.)/.7)*smoothstep(.8,2.4,roomPos.y);
+ outgoingLight*=mix(vec3(1.,.86,.70)*(.34+near),vec3(1.),lampLevel);
+ #include <opaque_fragment>`)
+}
 function wood(map){
- const material=new T.MeshBasicMaterial({map,color:0xd0cecc,toneMapped:false})
+ const material=new T.MeshBasicMaterial({map,color:0xd0cecc,toneMapped:false});material.onBeforeCompile=dimWood
  material.name=map.name
  woods.push(material)
  return material
 }
-const stone=mat(0xffffff,.43,0,{map:tileMap,bumpMap:tileMap,bumpScale:.0015}),noce=wood(wide),doorNoce=wood(tall),shelfNoce=wood(short),black=mat(0x191817,.34,.37),jet=mat(0x111111,.22,.15),chrome=mat(0xeeeeee,.175,.96,{envMapIntensity:2.5}),dark=mat(0x302923,.65),grout=mat(0xb4a799),white=mat(0xfffaf2),metal=mat(0x8a8179,.34,.65),glass=mat(0x151519,.105,.48,{envMapIntensity:1.6}),amber=mat(0x38231a,.21,.18),mix=mat(0x59524a),led=new T.MeshBasicMaterial({color:0xffe4b4,toneMapped:false})
+const stone=mat(0xffffff,.43,0,{map:tileMap,bumpMap:tileMap,bumpScale:.0015}),noce=wood(wide),doorNoce=wood(tall),shelfNoce=wood(short),black=mat(0x191817,.34,.37),jet=mat(0x111111,.22,.15),chrome=mat(0xeeeeee,.175,.96,{envMapIntensity:2.5}),dark=mat(0x302923,.65),grout=mat(0xb4a799),white=mat(0xfffaf2),metal=mat(0x8a8179,.34,.65),glass=mat(0x151519,.105,.48,{envMapIntensity:1.6}),amber=mat(0x38231a,.21,.18),mix=mat(0x59524a),led=new T.MeshBasicMaterial({color:0xffe4b4,toneMapped:false}),lampGlass=led.clone()
 shelfNoce.name='WOODECO PS3143BW • полка';noce.name='WOODECO PS3143BW • образец • фасады';doorNoce.name='WOODECO PS3143BW • образец • дверь'
 const model=new T.Group();scene.add(model)
 let g=model
@@ -173,14 +192,28 @@ part='ceiling'
 const roof=group('Потолок')
 const gun=mat(0x776f68,.36,.67,{envMapIntensity:1.65});gun.name='DeRicci • Dark Gun Metal'
 // The ceiling stops 150 mm before the mirror. The mirror runs 115 mm up into the recess.
-box(0,2.635,-.063,1.88,.07,2.726,white).name='Парящий потолок'
+// It also stops 45 mm before the towel-rail wall and the shower wall: a floating profile with a strip hidden above its edge.
+const gap=.045,westEdge=-.913+gap,showerEdge=-1.402+gap
+box((westEdge+.94)/2,2.635,(1.3+showerEdge)/2,.94-westEdge,.07,1.3-showerEdge,white).name='Парящий потолок'
+{
+ const west=[westEdge+.005,(1.2995+showerEdge)/2,.010,1.2995-showerEdge],shower=[(.087+westEdge)/2+.005,showerEdge+.005,.087-westEdge-.010,.010]
+ for(const [x,z,w,d] of [west,shower])box(x,2.6875,z,w,.035,d,white).name='Парящий профиль'
+ // The tile runs on up into the gap, half a millimetre behind the wall face and overlapping it, so the seam has no pinholes.
+ const kept=idx // the slab pattern follows the order of creation, so the new pieces must not shift the others
+ box(-.9185,2.6475,(1.2995-1.402)/2,.010,.115,1.2995+1.402,stone);box((.087-.913)/2,2.6475,-1.4075,1,.115,.010,stone)
+ idx=kept
+ box((-.94+westEdge+.012)/2,2.710,(1.2995-1.42)/2,.94+westEdge+.012,.010,1.2995+1.42,white);box((westEdge+.012+.10)/2,2.710,-1.379,.10-westEdge-.012,.010,.082,white)
+ box(.0925,2.6525,-1.3795,.011,.105,.045,white)
+ box(westEdge-.004,2.657,(1.294+showerEdge)/2,.007,.009,1.294-showerEdge,led).name='Парящий профиль • подсветка стены с полотенцесушителем'
+ box((.080+westEdge)/2,2.657,showerEdge-.004,.080-westEdge,.009,.007,led).name='Парящий профиль • подсветка стены душа'
+}
 for(const side of [-1,1])box(side*.7765,2.66,1.387,.327,.12,.174,white)
 box(0,2.6608,1.29,1.226,.1184,.02,white).name='Край ниши над зеркалом'
 box(0,2.725,1.375,1.226,.01,.15,white).name='Верх ниши над зеркалом'
 // A 40 mm lip hides the strip from the room and from the mirror.
 box(0,2.603,1.315,1.2256,.006,.03,white);box(0,2.62,1.327,1.226,.04,.006,white)
 box(0,2.612,1.312,1.212,.008,.012,led).name='Скрытая подсветка над зеркалом'
-for(let x of [-.55,.55])for(let z of [x<0?-.875:-.32,.84])as('ceiling-light',()=>{rod(x,2.595,z,.057,.01,white);parts.set(rod(x,2.588,z,.043,.005,led),'ceiling-light')})
+for(let x of [-.55,.55])for(let z of [x<0?-.875:-.32,.84])as('ceiling-light',()=>{rod(x,2.595,z,.057,.01,white);rod(x,2.588,z,.043,.005,lampGlass)})
 part='floor-tile'
 group('Пол • Erding Pearl')
 box(0,-.036,.425,1.826,.04,2.05,grout);box(-.413,-.036,-1.001,1,.04,.802,grout)
@@ -505,6 +538,7 @@ const frontHeight=worktopUnderside-shelfBottom
  const y=shelfBottom+frontHeight/2,H=frontHeight,t=.018,linen=plain(0xb8a894,.9),inside=plain(0x8b7866,.7)
  for(const x of [-1,1])box(x*(.653-t)/2,y,.386,t,H,.718,shelfNoce,.002).name='Подвесная полка • просвет 300 мм'
  box(0,shelfBottom+t/2,.386,.653-2*t,t,.718,shelfNoce);box(0,y,.036,.62,H-.01,.016,inside)
+ box(0,shelfBottom-.003,.655,.570,.006,.010,led).name='Подсветка под тумбой'
  const drawer=[box(0,y,.757,.655,H,.024,shelfNoce,.002)];drawer[0].name='PS3143BW • фасад под умывальником'
  drawer.push(box(0,shelfBottom+.041,.40,.588,.012,.678,inside),box(0,shelfBottom+.13,.066,.588,.189,.012,inside))
  for(const x of [-1,1])drawer.push(box(x*.300,shelfBottom+.13,.40,.012,.19,.68,inside))
@@ -749,6 +783,10 @@ const lamps=[]
 for(let z of [-.83,.68]){
  let l=new T.PointLight(0xffead4,1.58,4,1.65);l.position.set(0,2.31,z);scene.add(l);lamps.push(l)}
 const coveLight=new T.PointLight(0xffc98a,.55,2.6,1.5);coveLight.position.set(0,2.69,1.36);scene.add(coveLight)
+// Light the strips throw into the room in the evening, when the lamps are off. Paler than the strips: it is their light after the first bounce off the stone.
+const stripLights=[[-.12,1.75,-.95,.34],[-.05,1.75,.05,.34],[.511,1.12,-.30,.10],[0,1.60,.85,.42]].map(([x,y,z,evening])=>{
+ const l=new T.PointLight(0xffe0bd,0,4,1.2);l.position.set(x,y,z);l.userData.evening=evening;scene.add(l);return l
+})
 const sky=new T.HemisphereLight(0xfff3e5,0xf6e6da,.91);scene.add(sky)
 const positions={'3D-план':[0,0,0,0,0,0,29],'Умывальник':[0,1.295,-.535,0,1.26,1.31,92],'Полки у зеркала':[.095,1.837,.245,-.626,1.845,1.385,66],'Глубина':[-.265,1.36,.696,-.66,1.12,1.315,56],'Полка':[0,.54,-.515,0,.51,1.16,54],'Душ':[-.283,1.205,.713,.04,1.142,-1.1,99],'Выступ':[-.564,1.271,.69,.07,1.236,-.96,87],'Разделение':[-.068,1.244,.61,.047,1.24,-.89,40],'Лейка':[-.372,.874,-.396,-.372,.804,-1.402,61],'Трап':[-.413,.925,-.35,-.413,0,-1.21,51],'Унитаз':[-.35,1.03,.62,.62,.47,-.45,64],'Щиток':[.511,1.98,.50,.511,1.98,-.85,52],'Электрика':[-.063,1.19,.712,.913,1.11,.848,40],'Раковина':[-.50,1.255,.592,.01,.97,1.312,51],'Дверь':[-.743,1.29,.451,1,1.24,.451,81],'Текстура':[.30,1.41,.45,.913,1.41,.45,55],'Полотенцесушитель':[.84,1.31,-.035,-1,1.24,-.04,78],'Сверху':[0,19.4,-.11,0,0,-.111,11.42]}
 const can=R.domElement,keys=new Set()

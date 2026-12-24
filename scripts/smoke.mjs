@@ -83,8 +83,16 @@ try{
   assert.equal(await option.getAttribute('aria-pressed'),'true')
   assert.equal(await p.locator(`#${name}-picker [aria-pressed=true]`).count(),1)
  }
+ // Evening: every ceiling lamp is off, only the strips glow, and their colour is the same as by day.
+ const lights=()=>p.evaluate(()=>window.lightState()),byDay=await lights()
+ assert.ok(byDay.lamps.every(v=>v>0)&&byDay.lens===byDay.strip)
  await setOption('light','evening')
+ const byNight=await lights()
+ assert.ok(byNight.lamps.every(v=>v===0)&&byNight.lampGlow===0&&byNight.lens!==byNight.strip,'Вечером горят потолочные светильники')
+ assert.ok(byNight.stripLevel>=byDay.stripLevel&&byNight.bounce.every(v=>v>0),'Вечером не горит подсветка')
+ assert.equal(byNight.strip,byDay.strip,'Изменился цвет подсветки')
  await setOption('light','day')
+ assert.deepEqual(await lights(),byDay,'День не вернулся после вечера')
  await checkToolbar()
  await p.getByRole('button',{name:'Дверь',exact:true}).click()
  assert.ok(await p.locator('#cross button').evaluateAll(buttons=>buttons.every(b=>{
@@ -105,9 +113,17 @@ try{
  await p.keyboard.press('Escape')
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  const original=await snapshot()
+ // The decor dims with the room in the evening and is exactly the catalogue colour again by day.
+ const brightness=images=>p.evaluate(list=>Promise.all(list.map(async src=>{
+  const img=new Image();img.src=src;await img.decode()
+  const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.drawImage(img,0,0,16,16)
+  return g.getImageData(0,0,16,16).data.reduce((sum,v,i)=>i%4===3?sum:sum+v,0)/768
+ })),images)
  await setOption('light','evening')
- assert.deepEqual(await snapshot(),original)
+ const [dayWood,eveningWood]=[await brightness(original),await brightness(await snapshot())]
+ assert.ok(eveningWood.every((v,i)=>v>dayWood[i]*.3&&v<dayWood[i]*.9),`МДФ вечером: ${eveningWood} против ${dayWood}`)
  await setOption('light','day')
+ assert.deepEqual(await snapshot(),original)
  const seen=[...original.map(data=>new Set([data]))]
  await p.context().setOffline(true)
  for(let i=1;i<11;i++){

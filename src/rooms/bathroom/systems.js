@@ -419,6 +419,9 @@ layer('Электрика','power')
  // No cable goes to the manifold board: it has no actuators. The strip under the cabinet is fed from the side wall.
  cable([[.55,top-.045,-.32],[E,top-.045,-.32],[E,top-.045,-.64],[E,1.385,-.64],[.90,1.385,-.64]])
  cable([[.55,top-.045,-.32],[.55,top-.045,-.50],[-.02,top-.045,-.50],[-.02,top-.045,-1.47],[-.02,1.40,-1.47],[-.27,1.40,-1.43]])
+ // The floating profile is one strip around the corner, one feed is enough. The strip under the vanity goes from the outlet box.
+ cable([[-.55,top-.03,.10],[-.872,top-.03,.10],[-.872,2.657,.10]])
+ cable([[.42,.72,N],[.25,.72,N],[.25,.306,N],[.25,.306,.95]])
  // Outlets behind the machines and the lead of the towel rail (sheet 8, h=1100).
  for(const s of [-1,1]){
   socket(s*.42,.72,1.487,'z')
