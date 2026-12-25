@@ -299,12 +299,7 @@ const actions={
  ...Object.fromEntries(Object.keys(objects).filter(id=>id.startsWith('far-')).map(id=>[id,showCatalogue]))
 }
 // Plumbing parts open the card with the catalogue link on a plain click; the next click or turn closes it.
-function showCatalogue(mesh){
- const id=parts.get(mesh)
- if(!pointer||id===closed)return
- fillCard(id,pointer);inspected=id;inspectedWood=selectedWood;pinned=true
- card.hidden=false;placeCard(pointer)
-}
+function showCatalogue(mesh){const id=parts.get(mesh);if(pointer&&id!==closed)pinCard(id)}
 function press({userData:{key,springs}}){
  if(!key)return
  toggle(key,springs?true:undefined)

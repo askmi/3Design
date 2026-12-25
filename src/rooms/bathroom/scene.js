@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {load,retry,unzip} from './src/retry.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {Callouts,css,drawn,flat,flowMark,halftone,inkOf,networks,paper,photo,setSheet,shade,shell,sign,signImage,signNames,slopeMark} from './src/engineering.js'
@@ -6,11 +7,11 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {RoomLight,lit,loadLight,wideGloss} from './src/light.js'
 import {views as stations} from './src/rooms/bathroom/stations.json'
 // Addresses come from the build. Everything the first frame needs starts loading at once.
-const files=/*FILES*/ {},texture=url=>new T.TextureLoader().loadAsync(url)
+const files=/*FILES*/ {},texture=url=>retry(()=>new T.TextureLoader().loadAsync(url))
 // The room opens with the first decor of wood-options.json.
 const [defaultWood,...otherWoods]=/*WOOD_OPTIONS*/ []
 const loading=Promise.all([files.tile,defaultWood.texture,files.washer,files.dryer,files.washerPrint,files.dryerPrint].map(texture)),loadingLight=loadLight(files.light)
-const toiletData=fetch(files.toilet).then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+const toiletData=load(files.toilet).then(unzip)
 // Work the first frame does not show (inside of closed machines and cabinet) runs in idle time, a few milliseconds at a time.
 const work=[]
 function finish(){while(work.length)if(work[0].next().done)work.shift()}
@@ -1016,7 +1017,9 @@ const shownLayers=new Set()
 // yaw and pitch: where the middle of the frame looks. side and rise: how far the frame has slid on top of the usual, see positions.
 let topView=false,planView=false,dirty=true,pitch,yaw,side=0,rise=0,fov,viewname
 const fovFor=aspect=>Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/aspect)*180/pi))
-function resize(){R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.fov=fovFor(camera.aspect);aim()}
+// The styles hold the canvas to the screen and it is measured there. innerWidth grows on a phone together with anything wider than the screen, the canvas itself included.
+const canWidth=()=>can.clientWidth,canHeight=()=>can.clientHeight
+function resize(){R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(canWidth(),canHeight(),false);camera.aspect=canWidth()/canHeight();camera.fov=fovFor(camera.aspect);aim()}
 // Up to a third of a radian the frame slides over an upright camera, so vertical lines stay vertical. Only beyond it the camera leans.
 const upright=angle=>.32*Math.tanh(angle/.32)
 function aim(){
@@ -1108,7 +1111,7 @@ for(const menu of document.querySelectorAll('.menu')){
  const toggle=$(`[popovertarget=${menu.id}]`)
  const place=()=>{
   const {left,bottom}=toggle.getBoundingClientRect()
-  menu.style.top=bottom+8+'px';menu.style.left=Math.max(12,Math.min(left,innerWidth-(menu.offsetWidth||(menu===picker?350:210))-12))+'px'
+  menu.style.top=bottom+8+'px';menu.style.left=Math.max(12,Math.min(left,canWidth()-(menu.offsetWidth||(menu===picker?350:210))-12))+'px'
  }
  // Placed before the first paint; the toggle event only refines the width.
  menu.addEventListener('beforetoggle',event=>{if(event.newState==='open')place()})
@@ -1149,7 +1152,7 @@ function hideCard(){card.hidden=true;pinned=false;inspected=undefined;can.style.
 const shown=object=>{for(;object;object=object.parent)if(!object.visible)return false;return true}
 function hitAt([x,y]){
  camera.updateMatrixWorld()
- raycaster.setFromCamera(new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2),camera)
+ raycaster.setFromCamera(new T.Vector2(x/canWidth()*2-1,1-y/canHeight()*2),camera)
  // The X-ray shows through ghosts, so solid things win over them.
  const hits=raycaster.intersectObjects(allParts.filter(shown),false)
  return (hits.find(({object})=>!object.userData.ghost)??hits[0])?.object
@@ -1185,6 +1188,7 @@ function fillCard(id,anchor){
  const object=objects[id],found=references(object)
  card.replaceChildren()
  card.dataset.part=id
+ const close=element('button','✕');close.className='close';close.ariaLabel='Закрыть';close.onclick=hideCard
  element('h2',object.name)
  if(!found.length)element('p','Образцов и ссылок нет')
  for(const ref of found){
@@ -1207,11 +1211,14 @@ function fillCard(id,anchor){
   }else element('small','Ссылки на каталог нет',block)
  }
 }
+// On a phone the card is a sheet at the bottom, the styles place it.
+const bottomCard=matchMedia('(hover:none) and (max-width:700px),(hover:none) and (max-height:500px)')
 function placeCard([x,y]){
+ if(bottomCard.matches){card.style.left=card.style.top='';return}
  const {width,height}=card.getBoundingClientRect(),space=16,edge=8
- const right=x+space+width+edge<=innerWidth
+ const right=x+space+width+edge<=canWidth()
  card.style.left=Math.max(edge,right?x+space:x-space-width)+'px'
- card.style.top=T.MathUtils.clamp(y-height/3,edge,Math.max(edge,innerHeight-height-edge))+'px'
+ card.style.top=T.MathUtils.clamp(y-height/3,edge,Math.max(edge,canHeight()-height-edge))+'px'
 }
 function gapToCard([x,y]){
  const {left,right,top,bottom}=card.getBoundingClientRect()
@@ -1238,18 +1245,48 @@ function inspect(){
 }
 can.addEventListener('pointerleave',e=>{if(!pinned&&!card.contains(e.relatedTarget)){pointer=undefined;hideCard()}})
 card.addEventListener('pointerleave',e=>{if(!pinned&&e.relatedTarget!==can){pointer=undefined;hideCard()}})
-// Control+click on macOS would open the browser menu over the popup.
-can.addEventListener('contextmenu',e=>{if(e.ctrlKey)e.preventDefault()})
+// Control+click on macOS and a held finger would open the browser menu over the popup.
+can.addEventListener('contextmenu',e=>{if(e.ctrlKey||e.pointerType==='touch')e.preventDefault()})
+function pinCard(id){fillCard(id,pointer);inspected=id;inspectedWood=selectedWood;pinned=true;card.hidden=false;placeCard(pointer)}
+// A finger held on an object opens its card, in the live scene and in «Реализм». These listeners stay while the modes change the handlers below.
+const slack=e=>e.pointerType==='touch'?10:6
+let holding,heldFrom
+can.addEventListener('pointerdown',e=>{
+ clearTimeout(holding);if(e.metaKey||e.ctrlKey)return
+ pointer=heldFrom=[e.clientX,e.clientY];closed=pinned&&inspected;if(pinned)hideCard()
+ if(e.pointerType==='touch'&&e.isPrimary)holding=setTimeout(()=>{const id=partAt(pointer);pressed=null;if(id){drag=null;pinCard(id)}},450)
+})
+can.addEventListener('pointermove',e=>{if(heldFrom&&Math.hypot(e.clientX-heldFrom[0],e.clientY-heldFrom[1])>=slack(e))clearTimeout(holding)})
+for(const end of ['pointerup','pointercancel'])can.addEventListener(end,()=>clearTimeout(holding))
 
 let drag,pressed,hovering=false
-can.onpointerdown=e=>{if(e.metaKey||e.ctrlKey)return;pointer=[e.clientX,e.clientY];closed=pinned&&inspected;if(pinned)hideCard();can.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];pressed=[...drag]}
-can.onpointercancel=()=>drag=pressed=null
-can.onpointerup=e=>{
- const click=drag&&pressed;drag=pressed=null
- if(click)act(hitAt(click))
+const fingers=new Map()
+can.onpointerdown=e=>{
+ if(e.metaKey||e.ctrlKey)return
+ if(e.isPrimary)fingers.clear()
+ can.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY])
+ // The second finger turns the drag into a pinch.
+ drag=fingers.size>1?null:[e.clientX,e.clientY];pressed=drag&&[...drag]
 }
-can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.ctrlKey);if(!drag){hovering=e.pointerType==='mouse';return}
- if(pressed&&Math.hypot(e.clientX-pressed[0],e.clientY-pressed[1])<6)return
+can.onpointerup=can.onpointercancel=e=>{
+ const click=e.type==='pointerup'&&drag&&pressed;drag=pressed=null
+ fingers.delete(e.pointerId)
+ // The finger that stays goes on turning from where it is.
+ if(fingers.size===1)drag=[...fingers.values()][0]
+ if(!click)return
+ const mesh=hitAt(click)
+ // There is no Command key on a phone: a tap on an object that does nothing tells what it is.
+ if(e.pointerType==='touch'&&mesh&&!reacts(mesh))showCatalogue(mesh);else act(mesh)
+}
+can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.ctrlKey)
+ const last=fingers.get(e.pointerId)
+ if(last)fingers.set(e.pointerId,pointer)
+ if(last&&fingers.size===2){
+  const other=[...fingers].find(([id])=>id!==e.pointerId)[1],gap=p=>Math.max(1,Math.hypot(p[0]-other[0],p[1]-other[1]))
+  return zoom(camera.fov*gap(last)/gap(pointer))
+ }
+ if(!drag){hovering=e.pointerType==='mouse';return}
+ if(pressed&&Math.hypot(e.clientX-pressed[0],e.clientY-pressed[1])<slack(e))return
  pressed=null
  let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY]
  if(planView){planAngle-=dx*.007;planTilt=T.MathUtils.clamp(planTilt+dy*.005,.45,1.35);placePlanCamera()}
@@ -1304,7 +1341,7 @@ if(files.realism){
     }
    },files.realism,button)
    realism.toggle()
-  }catch(error){console.error(error);button.setAttribute('aria-busy','false')}
+  }catch(error){console.error(error);button.setAttribute('aria-busy','false');fail('«Реализм» не загрузился. Проверьте связь и попробуйте ещё раз.')}
  }
 }
 $('#save').onclick=async()=>{

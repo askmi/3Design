@@ -1,8 +1,9 @@
 :root{--focus:#d0e5ff}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#251f1c;color:#fff;font:14px system-ui;overflow:hidden}
-canvas{display:block;touch-action:none;cursor:grab}
+body{margin:0;background:#251f1c;color:#fff;font:14px system-ui;overflow:hidden;touch-action:pan-x pan-y}
+/* The canvas takes its size from the screen: its own size in pixels must never stretch the page. */
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:22px 3vw;pointer-events:none;gap:10px}
 header{top:0;background:linear-gradient(#160e0980,transparent)}
 b{font:25px Georgia;letter-spacing:.4px}
@@ -14,7 +15,8 @@ nav button{background:transparent;border:none;backdrop-filter:none}
 button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;background:#f9f4eb}
 #help{font-size:12px;text-shadow:0 1px 4px black}
 #load{position:absolute;top:45%;width:100%;text-align:center;animation:late .4s 3s both}
-#load.failed{animation:none;opacity:1}
+#load.failed{animation:none;opacity:1;left:0;right:0;margin:auto;width:min(340px,100% - 32px);padding:16px;background:#28241ff7;border-radius:14px}
+#load button{display:block;margin:12px auto 0}
 @keyframes late{from{opacity:0}}
 #poster img{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 /* Movement arrows stand just above the footer, whatever its height. */
@@ -39,7 +41,6 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
 @media(hover:none){#realism-toggle[aria-pressed="false"]:hover{color:#fff;background-color:#211d19c9}}
 .realism .scene-tools>button:disabled{opacity:.4;cursor:default;color:#fff;background:#211d19c9}
 .realism .live{display:none}
-.realism canvas{max-width:100%}
 /* A photograph needs no dark edges, the texts keep a soft shadow of their own. */
 .realism header{background:linear-gradient(#160e0938,transparent)}
 .realism footer{background:linear-gradient(transparent,#1a120e3d)}
@@ -74,7 +75,23 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
 #inspect:has(section+section) img{max-height:min(170px,22dvh)}
 #inspect small{font:12px system-ui;letter-spacing:0;color:#d1c4b4;margin:4px 0 0}
 #inspect a{display:inline-block;color:var(--focus);font-size:13px;padding:8px 0 2px}
-@media(hover:none){#inspect-hint{display:none}}
+#inspect .close,#help .touch{display:none}
+@media(hover:none){
+ #inspect-hint,#help .wide{display:none}
+ #help .touch{display:inline}
+ header,footer{user-select:none;-webkit-user-select:none}
+}
+/* On a phone the card is a sheet at the bottom, with its photo beside the text and a cross to close it. */
+@media(hover:none) and (max-width:700px),(hover:none) and (max-height:500px){
+ #inspect{left:8px;right:8px;bottom:8px;width:auto;max-height:min(62dvh,calc(100dvh - 60px));overscroll-behavior:contain}
+ #inspect .close{display:block;float:right;width:36px;height:36px;margin:-6px -6px 0 8px;padding:0;background:transparent;border:0;font-size:16px}
+ #inspect section{display:grid;grid-template-columns:104px 1fr;column-gap:12px;align-content:start;margin-top:10px}
+ #inspect section:not(:has(img)){display:block}
+ #inspect section>*{grid-column:2;justify-self:start}
+ #inspect section>p{margin-top:0}
+ #inspect section>img{grid-column:1;grid-row:1/span 4;width:104px;height:104px;margin:0}
+ body:has(#inspect:not([hidden])) #cross{visibility:hidden}
+}
 
 /* The drawing and the 3D plan lie on a light sheet, the texts turn dark. */
 #legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:12px}
@@ -100,4 +117,43 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  #help .wide{display:none}
  #legend{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;pointer-events:auto;width:100%;padding:2px}
  .drawing #help{display:none}
+}
+
+/* A phone held upright: every option in one row, without the title and the decorations of the buttons. */
+@media(max-width:500px){
+ header{justify-content:flex-end;padding:8px 6px}
+ header>div:first-child,.scene-tools>button>[aria-hidden],#wood-thumbnail{display:none}
+ .scene-tools{flex-wrap:nowrap;gap:3px}
+ .scene-tools>button{height:36px;padding:0 7px}
+ footer{gap:6px}
+ #systems-picker:popover-open{display:grid;grid-template-columns:1fr 1fr;gap:4px;min-width:0}
+ #systems-picker>button+button{margin-top:0}
+}
+/* A phone held sideways: the menu takes one line and leaves the screen to the room. */
+@media(hover:none) and (max-height:500px){
+ header{justify-content:flex-end;padding:8px}
+ header>div:first-child{display:none}
+ .scene-tools>button{height:34px}
+ footer{padding:6px 8px;gap:4px}
+ footer nav{width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
+ footer nav button{flex:none;white-space:nowrap;padding:7px 12px}
+ #help{display:none}
+ #cross{grid-template-columns:repeat(3,36px)}
+ #cross button{height:36px}
+ #legend{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;pointer-events:auto;width:100%;padding:2px}
+}
+/* A big monitor: the interface grows with it. Its parts are zoomed, not the boxes the code places. */
+@media(min-width:2400px) and (min-height:1300px){
+ :root{--big:1.25}
+}
+@media(min-width:3400px) and (min-height:1900px){
+ :root{--big:1.75}
+}
+@media(min-width:2400px) and (min-height:1300px){
+ header>*,footer>nav,#legend,#help,#cross>button,.menu>*,#inspect>*{zoom:var(--big)}
+ #cross{grid-template-columns:repeat(3,auto)}
+ #cross button{width:42px}
+ .menu{min-width:calc(190px*var(--big))}
+ #wood-picker{width:calc(350px*var(--big))}
+ #inspect{width:calc(260px*var(--big))}
 }

@@ -1,14 +1,14 @@
 // Light of a room baked in Blender Cycles and shown by the live scene: maps for the big surfaces, a volume for small and moving things,
 // panoramas for reflections, colour tables for the screen. scripts/light.mjs packs the data, docs/live-light.md tells the whole way.
 import * as T from 'three'
+import {load,unzip} from './retry.js'
 const {lerp,smoothstep}=T.MathUtils
 
-const answer=async url=>{const got=await fetch(url);if(!got.ok)throw new Error('Свет: '+url+' '+got.status);return got}
-const picture=async url=>createImageBitmap(await (await answer(url)).blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+const picture=async url=>createImageBitmap(await load(url,'blob'),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
 // files: addresses of the five files of scripts/light.mjs.
 export async function loadLight(files){
  const [room,lamps,strips,aroundLamps,aroundStrips]=await Promise.all([
-  answer(files.room).then(got=>new Response(got.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
+  load(files.room).then(unzip),
   ...[files.lamps,files.strips,files.aroundLamps,files.aroundStrips].map(picture)
  ])
  const size=new DataView(room).getUint32(0,true)

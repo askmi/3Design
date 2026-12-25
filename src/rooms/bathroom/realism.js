@@ -37,7 +37,7 @@ export class Realism{
    room.calm();const {views}=this
    this.locked=[...document.querySelectorAll('.scene-tools>button[data-live]')].filter(b=>!b.disabled);for(const b of this.locked)b.disabled=true
    if(!views[room.viewname()])room.view('Умывальник')
-   this.back=room.pose();this.back.size=this.size=size();this.chosen=undefined
+   this.back=room.pose();this.back.size=this.size=size(room.canvas);this.chosen=undefined
    this.pose={...plain,...this.back}
    this.hands=Object.keys(hands).map(name=>[name,room.canvas[name]]);for(const name in hands)room.canvas[name]=e=>this[hands[name]](e)
    this.on=true;this.light=document.querySelector('[data-light][aria-pressed=true]').dataset.light
@@ -76,7 +76,7 @@ export class Realism{
  home(){
   const {room,back}=this
   if(this.chosen)return room.view(this.chosen)
-  room.restore(back);if(back.size!==size())room.resize()
+  room.restore(back);if(back.size!==size(room.canvas))room.resize()
  }
  // The menu of views calls this first. False sends the view to the live scene.
  view(name){
@@ -103,7 +103,7 @@ export class Realism{
  byDistance({x,y,z}=this.pose){const at=new T.Vector3(x,y,z),away=this.field.points.map(p=>p.distanceTo(at));return away.map((_,i)=>i).sort((a,b)=>away[a]-away[b])}
  nearest(place){return this.byDistance(place)[0]}
  // The angle is measured across the shorter side, a tall screen gets a taller picture.
- fovOf(angle){return 2*Math.atan(Math.tan(angle*degree/2)*Math.max(1,.878*innerHeight/innerWidth))/degree}
+ fovOf(angle){return 2*Math.atan(Math.tan(angle*degree/2)*Math.max(1,.878*this.room.canvas.clientHeight/this.room.canvas.clientWidth))/degree}
  glide(to,angle,done,from=this.pose){
   if(angle)this.angle=this.wanted=angle
   const far=Math.hypot(to.x-from.x,to.y-from.y,to.z-from.z),turned=Math.abs(turn(from.yaw,to.yaw)-from.yaw)
@@ -145,7 +145,7 @@ export class Realism{
  // A camera turned by hand comes back to its own axis.
  rotate(yaw,pitch){const back=Math.exp(-4*(Math.abs(yaw)+Math.abs(pitch)));this.pose.side*=back;this.pose.rise*=back;this.pose.yaw+=yaw;this.pose.pitch=clamp(this.pose.pitch+pitch,-1.4,1.4)}
  aim(){
-  const {camera,pose}=this,kept=pose.slide*upright(pose.pitch)+pose.rise,aspect=innerWidth/innerHeight
+  const {camera,pose}=this,kept=pose.slide*upright(pose.pitch)+pose.rise,aspect=this.room.canvas.clientWidth/this.room.canvas.clientHeight
   camera.position.set(pose.x,pose.y,pose.z);camera.rotation.set(pose.pitch-kept,pose.yaw-pose.side,0,'YXZ')
   const {near,far}=camera,half=near*Math.tan(pose.fov*degree/2),up=near*Math.tan(kept),along=-near*Math.tan(pose.side)
   camera.projectionMatrix.makePerspective(along-half*aspect,along+half*aspect,up+half,up-half,near,far,camera.coordinateSystem)
@@ -161,7 +161,7 @@ export class Realism{
  drag(e){
   this.room.point(e)
   const last=this.touches.get(e.pointerId);if(!last)return
-  const at=[e.clientX,e.clientY,e.timeStamp],scale=this.pose.fov*degree/innerHeight*1.25
+  const at=[e.clientX,e.clientY,e.timeStamp],scale=this.pose.fov*degree/this.room.canvas.clientHeight*1.25
   if(this.touches.size===2){
    const other=[...this.touches].find(([id])=>id!==e.pointerId)[1],gap=p=>Math.hypot(p[0]-other[0],p[1]-other[1])
    this.zoom(this.wanted*gap(last)/Math.max(gap(at),1));this.spin=[0,0]
@@ -195,14 +195,15 @@ export class Realism{
    this.progress()
   }catch(error){
    console.error(error);this.shaped=undefined
-   this.button.title='Снимки не загрузились. Нажмите ещё раз';if(!this.look&&this.on)this.leave()
+   if(!this.look&&this.on)this.leave()
+   fail('Снимки не загрузились. Проверьте связь и попробуйте ещё раз.',()=>this.button.click())
   }finally{this.loading=false}
  }
  tasks(){
   const {still}=this.views[this.goal]??{},list=[],full=[],order=this.byDistance(this.way?.to)
   order.forEach((i,place)=>{
    const have=this.held.get(i)
-   if(place===1&&still&&(this.sight?.name!==still||this.sight.light!==this.light))list.push([still,innerHeight*Math.min(2,devicePixelRatio)>1000?'full':'small'])
+   if(place===1&&still&&(this.sight?.name!==still||this.sight.light!==this.light))list.push([still,this.room.canvas.clientHeight*Math.min(2,devicePixelRatio)>1000?'full':'small'])
    if(have?.full)return
    if(!have)list.push([i,'small'])
    if(!modest||!place)full.push([i,'full'])
@@ -261,7 +262,7 @@ export class Realism{
  // One frame. True when something was drawn.
  frame(dt){
   const {room,field,camera}=this,moved=this.move(dt);if(!this.on)return true
-  const now=size(),resized=now!==this.size;if(resized){this.size=now;room.resize()}
+  const now=size(room.canvas),resized=now!==this.size;if(resized){this.size=now;room.resize()}
   let fading=false
   if(this.look){
    const to=this.leaving?0:1
@@ -308,4 +309,4 @@ const hands={onpointerdown:'press',onpointermove:'drag',onpointerup:'release',on
 const xyz=({x,y,z})=>({x,y,z})
 // A scene that slides its own frame tells how far, any other has the frame in the middle.
 const plain={slide:0,side:0,rise:0}
-const size=()=>[innerWidth,innerHeight,devicePixelRatio].join()
+const size=canvas=>[canvas.clientWidth,canvas.clientHeight,devicePixelRatio].join()

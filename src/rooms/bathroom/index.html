@@ -32,6 +32,20 @@
  <button data-system="vent" aria-pressed="false">Вентиляция</button>
 </section>
 <aside id="inspect" aria-live="polite" hidden></aside>
-<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><nav id="views"><!--VIEWS--></nav><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
-<script>onerror=m=>{const load=document.querySelector('#load');load.hidden=false;load.className='failed';load.textContent=m}</script>
+<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><nav id="views"><!--VIEWS--></nav><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span class="touch"> · Щипок приближает · Удержание расскажет о предмете</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
+<script>
+// A request that failed for good: the picture stays, with the reason in plain words and a way to try again.
+function fail(text='Не удалось загрузить интерьер. Проверьте связь и попробуйте ещё раз.',again=()=>location.reload()){
+ const load=document.querySelector('#load'),button=document.createElement('button')
+ button.textContent='Повторить';button.onclick=()=>{load.hidden=true;again()}
+ load.hidden=false;load.className='failed';load.replaceChildren(text,button)
+}
+// The scene script gets a second try under another address: a browser does not ask again for a module that failed.
+function second(script){
+ if(script.src.endsWith('?2'))return fail()
+ const next=document.createElement('script');next.type='module';next.src=script.src+'?2';next.onerror=()=>second(next);document.body.append(next)
+}
+// Errors after the start stay in the console.
+onerror=onunhandledrejection=()=>{if(!performance.getEntriesByName('scene').length)fail()}
+</script>
 <!--SCENE--></html>

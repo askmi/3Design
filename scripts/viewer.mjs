@@ -62,7 +62,7 @@ export async function buildViewer({standalone=false,out=site}={}){
   for(const file of outputFiles){fs.mkdirSync(path.dirname(file.path),{recursive:true});fs.writeFileSync(file.path,file.contents)}
   const entry=Object.keys(metafile.outputs).find(file=>metafile.outputs[file].entryPoint)
   const needed=[entry,...metafile.outputs[entry].imports.filter(item=>item.kind==='import-statement').map(item=>item.path)].map(file=>'../'+path.relative(site,file))
-  script=`<script type="module" src="${needed[0]}"></script>`
+  script=`<script type="module" src="${needed[0]}" onerror="second(this)"></script>`
   // The first frame is a ready picture: the live scene takes its place when it is drawn, pixel for pixel the same.
   const set=async(name,widths,format,quality)=>(await Promise.all(widths.map(async width=>await add(name+'.'+format,picture('assets/posters/bathroom/'+name+'.png',{width,format,quality}))+' '+width+'w'))).join(', ')
   const wide='sizes="max(100vw,240vh)"',tall='sizes="100vw"',portrait='(max-aspect-ratio:54/100)'

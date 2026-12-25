@@ -3,6 +3,7 @@
 // A camera at rest gets the same frame many times over, each time moved by a part of a pixel: see refine.
 // A mirror is a window into the same room reflected in its plane: the pictures already hold the right reflection.
 // The files are made by scripts/field.mjs.
+import {load,retry,unzip} from './retry.js'
 import * as T from 'three'
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 
@@ -159,12 +160,6 @@ void main(){
  float d=distance(at,eye);gl_FragColor=THROUGH==1?vec4(100.,d,0.,1.):vec4(d,100.,0.,1.);
 }`
 
-export async function get(url){
- const answer=await fetch(url)
- if(!answer.ok)throw new Error(answer.status+' '+url)
- return answer
-}
-
 export class Field{
  // points: {name:[x,y,z]}, mirror: {z,rect:[x0,y0,x1,y1]}
  constructor(renderer,{stations,mirror},{depth=1024}={}){
@@ -193,7 +188,7 @@ export class Field{
   for(const [scene,look] of [[this.scene,this.direct],[this.screen,this.direct],[this.result,this.average]]){const sheet=new T.Mesh(triangle,look);sheet.frustumCulled=false;sheet.renderOrder=.5;scene.add(sheet)}
  }
  async shape(url){
-  const [data]=await Promise.all([get(url).then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),MeshoptDecoder.ready])
+  const [data]=await Promise.all([load(url).then(unzip),MeshoptDecoder.ready])
   const [n,k,a,b]=new Uint32Array(data,0,4),[x,y,z,step]=new Float32Array(data,16,4),places=new Uint8Array(n*8),index=new Uint8Array(k*4)
   MeshoptDecoder.decodeVertexBuffer(places,n,8,new Uint8Array(data,32,a));MeshoptDecoder.decodeIndexBuffer(index,k,4,new Uint8Array(data,32+a,b))
   const geometry=new T.BufferGeometry()
@@ -291,12 +286,15 @@ const frame=()=>new Promise(requestAnimationFrame)
 
 // One file holds the six sides of a picture all around or the one picture of a view. progress gets the bytes as they arrive, moving tells whether the camera is on its way.
 export async function loadPicture(renderer,url,progress,moving){
- const answer=await get(url),parts=[]
- for(const reader=answer.body.getReader();;){
-  const {done,value}=await reader.read()
-  if(done)break
-  parts.push(value);progress?.(value.length)
- }
+ const parts=await retry(async()=>{
+  const answer=await fetch(url),parts=[]
+  if(!answer.ok)throw new Error(answer.status+' '+url)
+  for(const reader=answer.body.getReader();;){
+   const {done,value}=await reader.read()
+   if(done)return parts
+   parts.push(value);progress?.(value.length)
+  }
+ })
  const data=await new Blob(parts).arrayBuffer(),sizes=[...new Uint32Array(data,0,6)].filter(Boolean);let at=24
  const images=await Promise.all(sizes.map(size=>createImageBitmap(new Blob([data.slice(at,at+=size)],{type:'image/avif'}),{premultiplyAlpha:'none',colorSpaceConversion:'none'})))
  // One picture at a time, whatever else is on its way.

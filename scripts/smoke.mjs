@@ -54,8 +54,8 @@ const objects=loadObjects(),catalog=new Map(loadMaterials().map(item=>[item.id,i
 // The graphics card draws the pages, SOFTWARE_GL=1 is for a computer without one and is several times slower.
 const {server,url}=await serve(0,site),b=await chromium.launch({channel:'chrome',args:process.env.SOFTWARE_GL?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]})
 const errors=[]
-async function newPage(width,height){
- const p=await b.newPage({viewport:{width,height}})
+async function newPage(width,height,device){
+ const p=await b.newPage({viewport:{width,height},...device})
  p.on('pageerror',e=>errors.push(e.message))
  // A part that no longer stands as it was baked says so in the console: the light has to be baked again.
  p.on('console',m=>{if(m.type()==='warning'&&m.text().startsWith('Свет'))errors.push(m.text())})
@@ -70,8 +70,8 @@ async function newPage(width,height){
  }})
  return p
 }
-async function room(){
- const p=await newPage(1280,860)
+async function room(width=1280,height=860,device){
+ const p=await newPage(width,height,device)
  await p.goto(url+'bathroom/');await p.waitForFunction(()=>!!window.capture,null,{timeout:100000})
  return p
 }
@@ -598,8 +598,82 @@ async function realism(){
  await p.waitForFunction(()=>!window.realism().state().on,null,{timeout:30000});await p.mouse.move(640,20)
  assert.equal(await button.getAttribute('aria-pressed'),'false');assert.equal(await frame(),live,'Обычный режим после выхода другой')
 }
+// A real phone: a dense screen, touches and no Command key. A narrow window of a desktop browser behaves differently.
+async function phone(){
+ const p=await room(412,740,{deviceScaleFactor:3,isMobile:true,hasTouch:true}),screen=await p.context().newCDPSession(p)
+ const fits=async(width,height)=>{
+  await p.setViewportSize({width,height})
+  await p.waitForFunction(([w,h])=>document.querySelector('canvas').clientWidth===w&&document.querySelector('canvas').clientHeight===h,[width,height],{timeout:5000}).catch(()=>{})
+  const seen=await p.evaluate(()=>{
+   const boxes=[...document.querySelectorAll('.scene-tools > button, footer nav')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect())
+   return {page:[innerWidth,document.documentElement.scrollWidth,document.querySelector('canvas').clientWidth,document.querySelector('canvas').clientHeight],
+    outside:boxes.filter(r=>r.left<0||r.top<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5).length,
+    rows:new Set([...document.querySelectorAll('.scene-tools > button')].map(b=>b.getBoundingClientRect().top)).size}
+  })
+  assert.deepEqual(seen,{page:[width,width,width,height],outside:0,rows:1},`Телефон ${width} × ${height}: сайт не по экрану`)
+ }
+ // The browser bar shows and hides, the phone turns and turns back.
+ for(const size of [[412,796],[892,340],[360,660],[412,740]])await fits(...size)
+ const touch=(type,...points)=>screen.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))})
+ const tap=async at=>{await touch('touchStart',at);await touch('touchEnd')}
+ const hold=async at=>{await touch('touchStart',at);await p.locator('#inspect').waitFor();await touch('touchEnd')}
+ const swipe=async(from,to)=>{await touch('touchStart',...from);for(let i=1;i<=8;i++)await touch('touchMove',...from.map(([x,y],n)=>[x+(to[n][0]-x)*i/8,y+(to[n][1]-y)*i/8]));await touch('touchEnd')}
+ // The middle of what is seen of an object, and how much of the screen it takes.
+ const find=id=>p.evaluate(id=>{const seen=[];for(let y=60;y<innerHeight-60;y+=6)for(let x=10;x<innerWidth-10;x+=6)if(window.partAt(x,y)===id)seen.push([x,y]);return {count:seen.length,at:seen[seen.length>>1]}},id)
+ const opened=()=>p.evaluate(()=>window.sceneState().open),card=p.locator('#inspect'),close=card.getByRole('button',{name:'Закрыть'})
+ const washer=await find('washer')
+ await hold(washer.at)
+ assert.equal(await card.getAttribute('data-part'),'washer')
+ const box=await card.boundingBox()
+ assert.ok(box.x>=0&&box.x+box.width<=412&&box.y>=0&&Math.abs(box.y+box.height-732)<1,'Карточка не внизу экрана: '+JSON.stringify(box))
+ assert.deepEqual(await opened(),[],'Удержание открыло предмет')
+ await close.tap();await card.waitFor({state:'hidden'})
+ // A tap opens what opens and tells about the rest.
+ await tap(washer.at);await p.waitForFunction(()=>window.sceneState().open.includes('washer'))
+ await tap((await find('washer')).at);await p.waitForFunction(()=>!window.sceneState().open.includes('washer'))
+ await tap((await find('wall-tile')).at);await card.waitFor()
+ assert.equal(await card.getAttribute('data-part'),'wall-tile')
+ await close.tap()
+ // Two fingers bring the room closer and open nothing, the page itself does not grow.
+ const before=(await find('mirror')).count
+ await swipe([[176,370],[236,370]],[[146,370],[266,370]])
+ assert.ok((await find('mirror')).count>before*2,'Щипок не приблизил')
+ await swipe([[86,740-20],[126,740-20]],[[16,740-20],[196,740-20]])
+ assert.equal(await p.evaluate(()=>visualViewport.scale),1,'Щипок увеличил страницу')
+ assert.deepEqual(await opened(),[]);assert.ok(await card.isHidden())
+ const still=await p.evaluate(()=>document.querySelector('canvas').toDataURL())
+ await swipe([[320,370]],[[120,370]])
+ await p.waitForFunction(still=>document.querySelector('canvas').toDataURL()!==still,still)
+ await p.screenshot({path:'.preview/phone.png'})
+}
+// A mobile network loses requests. The room repeats them, and if that fails too it says so in Russian and offers to try again.
+async function network(){
+ const open=async lose=>{
+  const p=await b.newPage({viewport:{width:1280,height:860}}),seen=new Map()
+  p.on('pageerror',e=>{if(!/fetch/i.test(e.message))errors.push(e.message)})
+  await p.route('**/_static/**',route=>{const file=route.request().url().split('?')[0],n=(seen.get(file)??0)+1;seen.set(file,n);return lose(file,n)?route.abort('internetdisconnected'):route.continue()})
+  await p.goto(url+'bathroom/',{waitUntil:'commit'})
+  return p
+ }
+ const started=p=>p.waitForFunction(()=>performance.getEntriesByName('scene').length,null,{timeout:100000})
+ // Two losses in a row of every file of data and one of every script.
+ const patchy=await open((file,n)=>n<=(file.endsWith('.js')?1:2));await started(patchy);await patchy.close()
+ let lost=true
+ const p=await open(file=>lost&&file.includes('light-room')),message=p.locator('#load.failed')
+ await message.waitFor({timeout:100000})
+ assert.match(await message.innerText(),/Не удалось загрузить[\s\S]*Повторить/);assert.doesNotMatch(await message.innerText(),/[A-Za-z]{4}/)
+ lost=false;await message.getByRole('button',{name:'Повторить'}).click();await started(p)
+ // Tablets and big monitors: the page is as wide as the screen and every option is on it, in one row.
+ for(const [width,height] of [[820,1180],[1180,820],[2520,1080],[2560,1440],[3840,2160]]){
+  await p.setViewportSize({width,height})
+  const seen=await p.evaluate(()=>{const boxes=[...document.querySelectorAll('.scene-tools > button')].map(b=>b.getBoundingClientRect())
+   return {page:document.documentElement.scrollWidth,outside:boxes.filter(r=>r.left<0||r.right>innerWidth+.5).length,rows:new Set(boxes.map(r=>r.top)).size}})
+  assert.deepEqual(seen,{page:width,outside:0,rows:1},`Экран ${width} × ${height}`)
+ }
+ await p.close()
+}
 try{
- await Promise.all([galleryAndDecors(),clicks(),surfacesAndSystems(),popupsAndExport(),photosInCards(),realism()])
+ await Promise.all([network(),phone(),galleryAndDecors(),clicks(),surfacesAndSystems(),popupsAndExport(),photosInCards(),realism()])
  assert.deepEqual(errors,[])
- console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка · реализм')
+ console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка · реализм · телефон · обрыв сети · большие экраны')
 }finally{await b.close();server.close()}
