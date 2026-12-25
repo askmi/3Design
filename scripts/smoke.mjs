@@ -57,6 +57,8 @@ const errors=[]
 async function newPage(width,height){
  const p=await b.newPage({viewport:{width,height}})
  p.on('pageerror',e=>errors.push(e.message))
+ // A part that no longer stands as it was baked says so in the console: the light has to be baked again.
+ p.on('console',m=>{if(m.type()==='warning'&&m.text().startsWith('Свет'))errors.push(m.text())})
  p.on('requestfailed',r=>{if(r.failure().errorText!=='net::ERR_ABORTED')errors.push(r.url().slice(0,80))})
  p.on('console',m=>{if(m.type()==='error'&&!m.location().url.endsWith('/favicon.ico'))errors.push(m.text().slice(0,300))})
  // Reads the pixels of a picture, drawn at w × h or at its own size.
@@ -108,6 +110,8 @@ function tools(p){
   await p.waitForFunction(part=>!document.querySelector('#inspect').hidden&&document.querySelector('#inspect').dataset.part===part,part)
   const content=await card.innerText()
   assert.ok(content.includes(objects[part].name)&&content.includes(text),content)
+  // Right after the start a card changes its photo for the loaded copy.
+  await p.waitForFunction(()=>window.photosReady)
   await card.locator('img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())))
   await twoFrames()
   const box=await card.boundingBox()
@@ -158,7 +162,7 @@ async function galleryAndDecors(){
  assert.equal(await p.locator('#poster').count(),0)
  const checkToolbar=async()=>{
   assert.equal(await p.locator('#wood-toggle span').first().textContent(),'MDF')
-  assert.deepEqual(await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>(b.getAttribute('aria-label')||b.textContent).trim())),['Выбрать МДФ','WC-бокс▾','Свет▾','Инженерка▾','↓ GLB'])
+  assert.deepEqual(await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>(b.getAttribute('aria-label')||b.textContent).trim())),['Реализм','Выбрать МДФ','WC-бокс▾','Свет▾','Инженерка▾','↓ GLB'])
   const bounds=await p.locator('.scene-tools > button').evaluateAll(buttons=>buttons.map(b=>{
    const {y,height,left,right}=b.getBoundingClientRect()
    return {y,height,left,right,inside:left>=0&&right<=innerWidth}
@@ -171,15 +175,17 @@ async function galleryAndDecors(){
   if(await p.evaluate(()=>innerWidth>=720))assert.ok(bounds.every(b=>b.y===bounds[0].y))
  }
  await checkToolbar()
- // Evening: every ceiling lamp is off, only the strips glow, and their colour is the same as by day.
+ // Evening: every ceiling lamp is off, only the strips glow, and their colour is the same as by day. The light changes smoothly.
+ const change=evening=>p.evaluate(async evening=>{const seen=new Set();for(let i=0;i<600&&!seen.has(evening);i++){seen.add(window.lightState().evening);await new Promise(requestAnimationFrame)}return [...seen]},evening)
  const lights=()=>p.evaluate(()=>window.lightState()),byDay=await lights()
- assert.ok(byDay.lamps.every(v=>v>0)&&byDay.lens===byDay.strip)
- await setOption('light','evening')
+ assert.ok(byDay.lamps===1&&byDay.glass>0&&byDay.evening===0,'Днём не горят потолочные светильники')
+ // The record starts before the click: on a busy computer the click alone takes longer than the change.
+ const recorded=change(1);await setOption('light','evening')
+ const steps=await recorded;assert.ok(steps.length>4&&steps.at(-1)===1&&steps.every((v,i)=>!i||v>steps[i-1]),'Свет сменился рывком: '+steps)
  const byNight=await lights()
- assert.ok(byNight.lamps.every(v=>v===0)&&byNight.lampGlow===0&&byNight.lens!==byNight.strip,'Вечером горят потолочные светильники')
- assert.ok(byNight.stripLevel>=byDay.stripLevel&&byNight.bounce.every(v=>v>0),'Вечером не горит подсветка')
+ assert.ok(byNight.lamps===0&&byNight.glass===0&&byNight.evening===1,'Вечером горят потолочные светильники')
  assert.equal(byNight.strip,byDay.strip,'Изменился цвет подсветки')
- await setOption('light','day')
+ await setOption('light','day');await change(0)
  assert.deepEqual(await lights(),byDay,'День не вернулся после вечера')
  await checkToolbar()
  await openView('Дверь')
@@ -193,16 +199,18 @@ async function galleryAndDecors(){
  assert.equal(await options.first().getAttribute('aria-pressed'),'true')
  assert.match(await options.first().textContent(),/Тёмный дуб Каселла.*EGGER · H1369 ST40/)
  assert.match(await options.nth(1).textContent(),/Твой образец · WOODECO · PS3143BW/)
+ // The list loads its pictures only when it opens: a busy computer needs a moment for them.
+ await p.waitForFunction(()=>[...document.querySelectorAll('#wood-options img')].every(img=>img.complete&&img.naturalWidth))
  await p.locator('#wood-options img').evaluateAll(images=>Promise.all(images.map(img=>img.decode())))
  await p.screenshot({path:'.preview/mdf-mobile.png'})
  await p.keyboard.press('Escape')
  await p.locator('#wood-picker').waitFor({state:'hidden'})
  const original=await snapshot()
- // The decor dims with the room in the evening and is exactly the catalogue colour again by day.
+ // The decor dims with the room in the evening and is the very same again by day. How much is left of the daylight: in the frames of Cycles .29 on the door, .23 on the cabinet and .47 on the front under the basin.
  const brightness=images=>p.evaluate(list=>Promise.all(list.map(async src=>(await window.pixels(src,16,16))(0,0,16,16).reduce((sum,v,i)=>i%4===3?sum:sum+v,0)/768)),images)
  await setOption('light','evening')
  const [dayWood,eveningWood]=[await brightness(original),await brightness(await snapshot())]
- assert.ok(eveningWood.every((v,i)=>v>dayWood[i]*.3&&v<dayWood[i]*.9),`МДФ вечером: ${eveningWood} против ${dayWood}`)
+ assert.ok(eveningWood.every((v,i)=>v>dayWood[i]*[.16,.16,.32][i]&&v<dayWood[i]*[.33,.33,.58][i]),`МДФ вечером: ${eveningWood} против ${dayWood}`)
  await setOption('light','day')
  assert.deepEqual(await snapshot(),original)
  const seen=[...original.map(data=>new Set([data]))]
@@ -291,19 +299,20 @@ async function clicks(){
  })
  console.log('Вода на полу душа',JSON.stringify(film))
  assert.ok(film.on>5&&film.off<1.5&&film.dry===0,'Душ выключен, а на воде круги от капель: '+JSON.stringify(film))
- // The mirror shows the wood as it is, only a little darker because of the glass.
+ // The mirror shows the wood as it is, only a little darker because of the glass: the middle of the same front, straight and in the mirror. In the dark evening one step of 8 bits is already 7 %.
+ // The camera stands 5 cm before that front and looks straight into the mirror, so the views of the menu may move.
  const reflected=await p.evaluate(async()=>{
-  const mean=async(url,...area)=>{const read=await window.pixels(url)
-   const d=read(...(area.length?area:[0,0,read.width,read.height])),sum=[0,0,0];for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)sum[k]+=d[i+k];return sum.map(v=>Math.round(v/d.length*4))}
+  const mean=async url=>{const read=await window.pixels(url)
+   const d=read(0,0,read.width,read.height),sum=[0,0,0];for(let i=0;i<d.length;i+=4)for(let k=0;k<3;k++)sum[k]+=d[i+k];return sum.map(v=>Math.round(v/d.length*40)/10)}
   const result=[]
   for(const light of ['day','evening']){
    document.querySelector(`[data-light=${light}]`).click()
-   result.push([await mean(window.captureWood(1)),await mean(window.capture('Умывальник',1300,1000),552,350,84,110)])
+   result.push([await mean(window.captureWood(1)),await mean(window.shoot({from:[.228,1.995,-.55],to:[.228,1.995,1.44],half:.0182,width:264,height:338}))])
   }
   document.querySelector('[data-light=day]').click();return result
  })
  console.log('Дерево и его отражение, день и вечер',JSON.stringify(reflected))
- for(const [real,mirrored] of reflected)real.forEach((v,i)=>assert.ok(mirrored[i]>v*.82&&mirrored[i]<v*1.04,'Дерево в зеркале другого тона: '+JSON.stringify(reflected)))
+ for(const [real,mirrored] of reflected)real.forEach((v,i)=>assert.ok(mirrored[i]>v*.82-1&&mirrored[i]<v*1.04+1,'Дерево в зеркале другого тона: '+JSON.stringify(reflected)))
  // The bidet spray needs the open bowl: there is no drain in the floor next to the WC.
  const spray=await click('Унитаз','hygienic-shower')
  assert.deepEqual(spray.water,['hygienic']);assert.ok(spray.open.includes('toilet'),'Крышка закрыта, а вода течёт')
@@ -326,7 +335,7 @@ async function clicks(){
  })
  const shine=await glare();console.log('Блик в чаше вечером',JSON.stringify(shine))
  assert.ok(shine.points>25&&shine.max<80,'Вечером в чаше унитаза неестественный блик: '+JSON.stringify(shine))
- // A strip light next to a wall burned a bright spot on the shower side of the divider.
+ // The strip in the niche lights the shower side of the divider, but burns no white spot on it. In the frame of Cycles the wall next to such a niche has 171 at most.
  const sheets=await p.evaluate(async()=>{
   const shot=async(view,layers,evening)=>{
    document.querySelector(`[data-light=${evening?'evening':'day'}]`).click()
@@ -346,7 +355,7 @@ async function clicks(){
  console.log('Вечер: стена душа и лист инженерки',JSON.stringify(sheets))
  // The plan stands on a light backdrop by day and on a dark one in the evening, from the very first frame.
  assert.ok(Math.min(...sheets.plans[0])>210&&Math.max(...sheets.plans[1])<60,'Фон 3D-плана: днём светлый, вечером тёмный: '+JSON.stringify(sheets.plans))
- assert.ok(sheets.spot<115,'Вечером светящееся пятно на стене душа')
+ assert.ok(sheets.spot>120,'Вечером не горит подсветка');assert.ok(sheets.spot<190,'Вечером светящееся пятно на стене душа')
  assert.ok(Math.min(...sheets.sheet[0])>235&&Math.max(...sheets.sheet[1])<30,'Лист инженерки: днём белый, вечером чёрный')
  assert.ok(sheets.equipment>5000&&sheets.same>.9,'Цвет щитка зависит от света')
  // The water has no sound.
@@ -542,8 +551,55 @@ async function photosInCards(){
  assert.ok(shown.length>30&&wanted.every(id=>shown.some(([other])=>other===id)),'Не у всех предметов есть фото: '+wanted.filter(id=>!shown.some(([other])=>other===id)))
  for(const [id,width,scheme] of shown)assert.ok(width>=100&&scheme==='blob:','Фото не показано: '+id)
 }
+// «Реализм» shows ready pictures: they come in on a click, follow the hand and the light, and leave the room exactly as it was.
+async function realism(){
+ const p=await room()
+ const {setOption,openView,showPart,hidden}=tools(p)
+ const button=p.locator('#realism-toggle'),state=()=>p.evaluate(()=>window.realism().state()),frame=()=>p.evaluate(()=>document.querySelector('canvas').toDataURL())
+ const brightness=async()=>p.evaluate(async()=>(await window.pixels(document.querySelector('canvas').toDataURL(),64,64))(0,0,64,64).reduce((sum,v,i)=>i%4===3?sum:sum+v,0)/12288)
+ // Everything has arrived, nothing moves or fades.
+ const ready=async(light='day')=>{
+  await p.waitForFunction(light=>{const s=window.realism()?.state();return s?.light===light&&s.level===1&&s.ready.length===s.points},light,{timeout:100000})
+  await p.evaluate(()=>window.realism().settle());return frame()
+ }
+ await p.waitForFunction(()=>window.photosReady)
+ const live=await frame(),answers=[];p.on('response',r=>answers.push(r.url()))
+ await button.click();const picture=await ready()
+ assert.ok(answers.some(url=>/centre-day-small/.test(url))&&!answers.some(url=>/evening/.test(url)),'Грузится не то: '+answers)
+ assert.equal(await button.getAttribute('aria-pressed'),'true');assert.notEqual(picture,live)
+ assert.deepEqual(await p.locator('.scene-tools > button:disabled').evaluateAll(buttons=>buttons.map(b=>b.id)),['wood-toggle','holder-toggle','systems-toggle','save'])
+ const day=await brightness();assert.ok(day>70&&day<235,'Снимок пустой: '+day)
+ await p.screenshot({path:'.preview/realism.png'})
+ // The hand turns the camera, the wheel brings the picture closer, a click opens nothing.
+ const from=await state()
+ await p.mouse.move(640,400);await p.mouse.down();await p.mouse.move(800,400,{steps:5});await p.mouse.up();await p.mouse.wheel(0,-300)
+ const turned=await ready(),to=await state()
+ assert.notEqual(turned,picture);assert.ok(Math.abs(to.pose.yaw-from.pose.yaw)>.1&&to.pose.fov<from.pose.fov-5,'Камера не слушается: '+JSON.stringify([from,to]))
+ await p.mouse.click(640,600);assert.deepEqual((await p.evaluate(()=>window.sceneState())).open,[])
+ // Between the points the picture is put together from several and has no holes.
+ await p.keyboard.down('w');await p.waitForTimeout(500);await p.keyboard.up('w')
+ const walked=await ready(),there=await state()
+ assert.notEqual(walked,turned);assert.ok(Math.hypot(there.pose.x-to.pose.x,there.pose.z-to.pose.z)>.05,'Шаг вперёд не сделан')
+ await openView('Полка');await ready()
+ const place=await p.evaluate(()=>{for(let y=200;y<700;y+=10)for(let x=100;x<1200;x+=10)if([[0,0],[8,0],[-8,0],[0,8],[0,-8]].every(([a,b])=>window.partAt(x+a,y+b)==='washer'))return [x,y]})
+ await p.mouse.move(...place);await p.keyboard.down('Meta');await showPart('washer',catalog.get(objects.washer.refs[0]).article??'');await p.keyboard.up('Meta');await hidden()
+ const byDay=await brightness();await setOption('light','evening');await ready('evening')
+ const byNight=await brightness();assert.ok(byNight<byDay*.8&&byNight>2,`Вечер: ${byNight} против ${byDay}`)
+ await p.screenshot({path:'.preview/realism-evening.png'})
+ await setOption('light','day');await ready()
+ // The views that need the live scene bring it back.
+ await openView('3D-план')
+ assert.equal((await state()).on,false);assert.equal(await p.locator('#views .on').textContent(),'3D-план')
+ assert.equal(await p.locator('.scene-tools > button:disabled').count(),0)
+ // The way back ends in the very same picture.
+ await openView('Умывальник');await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+ assert.equal(await frame(),live,'Обычный режим изменился')
+ await button.click();await ready();await button.click()
+ await p.waitForFunction(()=>!window.realism().state().on,null,{timeout:30000});await p.mouse.move(640,20)
+ assert.equal(await button.getAttribute('aria-pressed'),'false');assert.equal(await frame(),live,'Обычный режим после выхода другой')
+}
 try{
- await Promise.all([galleryAndDecors(),clicks(),surfacesAndSystems(),popupsAndExport(),photosInCards()])
+ await Promise.all([galleryAndDecors(),clicks(),surfacesAndSystems(),popupsAndExport(),photosInCards(),realism()])
  assert.deepEqual(errors,[])
- console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка')
+ console.log('OK · 28 ракурсов · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка · реализм')
 }finally{await b.close();server.close()}

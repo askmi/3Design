@@ -33,7 +33,17 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
 .scene-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 .scene-tools>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:42px;padding:0 16px;white-space:nowrap}
 .scene-tools>button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-#systems-toggle[aria-pressed="true"]{border-color:#bfae98;background:#5a4c3c;color:#fff}
+#systems-toggle[aria-pressed="true"],#realism-toggle[aria-pressed="true"]{border-color:#bfae98;background-color:#5a4c3c;color:#fff}
+/* The line under «Реализм» grows while its pictures arrive. */
+#realism-toggle[aria-busy="true"]{background-image:linear-gradient(#f3dfc2,#f3dfc2);background-repeat:no-repeat;background-position:0 100%;background-size:calc(var(--part,0)*100%) 3px}
+@media(hover:none){#realism-toggle[aria-pressed="false"]:hover{color:#fff;background-color:#211d19c9}}
+.realism .scene-tools>button:disabled{opacity:.4;cursor:default;color:#fff;background:#211d19c9}
+.realism .live{display:none}
+.realism canvas{max-width:100%}
+/* A photograph needs no dark edges, the texts keep a soft shadow of their own. */
+.realism header{background:linear-gradient(#160e0938,transparent)}
+.realism footer{background:linear-gradient(transparent,#1a120e3d)}
+.realism header>div:first-child{text-shadow:0 1px 10px #160e09b0}
 #wood-thumbnail{width:22px;height:22px;object-fit:cover;border:1px solid #ffffff52;border-radius:4px}
 
 /* Their lists and the card of an object are the same dark panel. */

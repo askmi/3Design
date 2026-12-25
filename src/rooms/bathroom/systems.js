@@ -1,6 +1,6 @@
 // Inlined into scene.js by the build. Metres, world axes: z+ is the mirror wall, x+ is the door wall.
 // Board and pipes: site photo manifold-board-site-photo. Water points: sheet 9. Frame: 75 mm studs every 400 mm (owner).
-const steel=plain(0xc9cdd0,.3,.8,{envMapIntensity:1.8}),hose=plain(0xe8eef0,.2,0,{transparent:true,opacity:.42,depthWrite:false})
+const steel=plain(0xc9cdd0,.3,.8),hose=plain(0xe8eef0,.2,0,{transparent:true,opacity:.42,depthWrite:false})
 const redSleeve=plain(0xd8391f,.75),blueSleeve=plain(0x1c62c9,.75),corrugated=plain(0x8f2a1c,.7)
 corrugated.bumpMap=painted(64,8,c=>{
  const shade=c.createLinearGradient(0,0,64,0)
@@ -40,7 +40,7 @@ part='manifold'
  yield*slopes(tread,h,2.6,2.6)
  }())
  // The sheet covers the whole back of the cabinet: 882 mm between the black sides, 1200 mm from bottom to top.
- box(boardAxis,1.996,-.0015,.882,1.2,.003,plain(0xc9ccce,.34,.85,{normalMap:tread,envMapIntensity:1.35})).name='Щит из рифлёного алюминия • 882 × 1200 мм'
+ box(boardAxis,1.996,-.0015,.882,1.2,.003,plain(0xc9ccce,.34,.85,{normalMap:tread})).name='Щит из рифлёного алюминия • 882 × 1200 мм'
  for(const dx of [-.408,.408])for(const y of [1.45,1.996,2.542]){rod(boardAxis+dx,y,.002,.013,.004,steel,'z');rod(boardAxis+dx,y,.006,.006,.006,nut,'z')}
  // FAR parts. Sizes in mm come from the maker's dimension sheets (far.eu), the assembly from the site photo.
  // Cast bodies are blasted brass under satin chrome: silvery with a fine grain. Hexagons and threads are machined and smooth.
@@ -51,9 +51,9 @@ part='manifold'
   const at=(i,j)=>{let v=0;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++)v+=noise[(j+b+n)%n*n+(i+a+n)%n];return v/9}
   yield*slopes(grain,at,1.5,1.5)
  }())
- const cast=plain(0xd6d8d8,.45,.86,{normalMap:grain,normalScale:new T.Vector2(1.7,1.7),envMapIntensity:2.2})
- const machined=plain(0xd3d5d6,.20,.95,{envMapIntensity:1.8}),chrome=plain(0xeef0f2,.17,.9,{envMapIntensity:2.4})
- const nickel=plain(0xc3b49c,.27,.92,{envMapIntensity:1.7}),yellowBrass=plain(0xc79a45,.28,.9,{envMapIntensity:1.5})
+ const cast=plain(0xd6d8d8,.45,.86,{normalMap:grain,normalScale:new T.Vector2(1.7,1.7)})
+ const machined=plain(0xd3d5d6,.20,.95),chrome=plain(0xeef0f2,.17,.9)
+ const nickel=plain(0xc3b49c,.27,.92),yellowBrass=plain(0xc79a45,.28,.9)
  const black8144=plain(0x17181a,.55),wheelGreen=plain(0x0f7d43,.42),oring=plain(0x101112,.7),mm=.001,grainTile=.016
  const up=new V(0,1,0),axes={x:new V(1,0,0),'-x':new V(-1,0,0),y:up,'-y':new V(0,-1,0),z:new V(0,0,1)}
  function put(geo,m,x,y,z,dir='y'){const o=mesh(geo,m,x,y,z);o.quaternion.setFromUnitVectors(up,axes[dir]);return o}

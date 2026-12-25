@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import * as esbuild from 'esbuild'
-import {emit,lossless,model,picture,folder,site} from './assets.mjs'
+import {emit,lossless,model,picture,print,folder,site} from './assets.mjs'
 import {loadMaterials,loadObjects,samplePath} from './materials.mjs'
 const read=file=>fs.readFileSync(file,'utf8'),source='src/rooms/bathroom/',textures='assets/textures/bathroom/'
 export async function buildViewer({standalone=false,out=site}={}){
@@ -19,6 +19,19 @@ export async function buildViewer({standalone=false,out=site}={}){
   const root=textures+'egger/'+option.id
   return {...option,texture:await add(option.id+'.jpg',fs.readFileSync(root+'.jpg')),thumbnail:await add(option.id+'-swatch.webp',picture(root+'-swatch.jpg',{width:132,quality:86}))}
  }))
+ const panel=[150,74,552,148],buttons=[[159,82,302,147],[391,93,450,127],[490,98,528,120]]
+ const [washerPrint,dryerPrint]=await Promise.all(['w1','d1'].map(name=>add('print.webp',print(textures+'dreame-l9-'+name+'.png',panel,buttons))))
+ // Light of the room, packed by scripts/light.mjs.
+ const lights=Object.fromEntries(await Promise.all([['room','room.bin'],['lamps','lamps.avif'],['strips','strips.avif'],['aroundLamps','env-lamps.avif'],['aroundStrips','env-strips.avif']]
+  .map(async([key,name])=>[key,await add('light-'+name,fs.readFileSync('assets/light/bathroom/'+name))])))
+ // The pictures of «Реализм» weigh more than the whole scene: they load on request and stay out of the single file.
+ let realism
+ if(!standalone){
+  const root='assets/realism/bathroom/',room=JSON.parse(read(root+'room.json')),pictures={}
+  const file=async name=>{const data=fs.readFileSync(root+name);return {url:await add(name,data),bytes:data.length}}
+  for(const station in room.stations)for(const light of ['day','evening'])for(const size of ['full','small'])((pictures[station]??={})[light]??={})[size]=await file(`${station}-${light}-${size}.bin`)
+  realism={...room,shape:await file('shape.bin'),pictures}
+ }
  const materials=new Map(loadMaterials().map(item=>[item.id,item])),refs={}
  for(const id of new Set(Object.values(loadObjects()).flatMap(object=>object.refs))){
   const item=materials.get(id),sample=samplePath(item)
@@ -29,7 +42,7 @@ export async function buildViewer({standalone=false,out=site}={}){
   return text.replace(mark,()=>value)
  },text)
  const scene=put(read(source+'scene.js'),{
-  '/*FILES*/ {}':JSON.stringify({tile,board,sample,washer,dryer,toilet}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
+  '/*FILES*/ {}':JSON.stringify({tile,board,sample,washer,dryer,washerPrint,dryerPrint,toilet,light:lights,realism}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
   '/*OBJECTS*/ {}':JSON.stringify(loadObjects()),'/*REFS*/ {}':JSON.stringify(refs),
   '/*SYSTEMS*/':read(source+'systems.js'),'/*ACTIONS*/':read(source+'actions.js')
  })
@@ -56,7 +69,7 @@ export async function buildViewer({standalone=false,out=site}={}){
   const [wideAvif,wideWebp,tallAvif]=await Promise.all([set('wide',[1280,1920,2880],'avif',62),set('wide',[1920],'webp',82),set('tall',[640,1170],'avif',62)])
   poster=`<picture id="poster"><source media="${portrait}" type="image/avif" srcset="${tallAvif}" ${tall}><source type="image/avif" srcset="${wideAvif}" ${wide}><img src="${wideWebp.split(' ')[0]}" alt="" fetchpriority="high" decoding="sync"></picture>`
   head=needed.map(url=>`<link rel="modulepreload" href="${url}">`).join('')
-   +[tile,woods[0].texture,washer,dryer].map(url=>`<link rel="preload" as="image" href="${url}" crossorigin>`).join('')+`<link rel="preload" as="fetch" href="${toilet}" crossorigin>`
+   +[tile,woods[0].texture,washer,dryer,washerPrint,dryerPrint].map(url=>`<link rel="preload" as="image" href="${url}" crossorigin>`).join('')+[toilet,...Object.values(lights)].map(url=>`<link rel="preload" as="fetch" href="${url}" crossorigin>`).join('')
  }
  const html=put(read(source+'index.html'),{
   '<link rel="stylesheet" href="scene.css">':'<style>'+css+'</style>'+head,'<!--POSTER-->':poster,

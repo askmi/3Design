@@ -4,24 +4,24 @@ function toggle(id,open){
  finish()
  const m=mechanisms[id];m.target=Number(open??!m.target);m.closeAt=undefined;dirty=true
 }
-function settle(){for(const m of Object.values(mechanisms)){m.t=m.target;m.apply(m.t,m.target)}showInsides();for(const id in films)soak(id,9);model.updateMatrixWorld(true);dirty=true}
+function settle(){for(const m of Object.values(mechanisms)){m.t=m.target;m.apply(m.t,m.target)}dim(9);showInsides();for(const id in films)soak(id,9);model.updateMatrixWorld(true);dirty=true}
 
 let evening=false
+// Evening: the ceiling lamps go down like on a dimmer, only the strips stay on. dusk runs 0..1 towards it.
+const lampLevel={value:1}
+let dusk
+function dim(dt){
+ const target=Number(evening&&!shownLayers.size);if(dusk===target)return
+ // The model in the 3D plan and the drawing change together with their background.
+ dusk=dusk===undefined||planView||shownLayers.size?target:target?Math.min(1,dusk+dt/.9):Math.max(0,dusk-dt/.9)
+ const night=dusk*dusk*(3-2*dusk)
+ roomLight.set(night);lampLevel.value=1-night;lampGlass.emissiveIntensity=.34*lampLevel.value;waterLight.value=1-.58*night;dirty=true
+}
 // The drawing has its own light: equipment looks the same day and evening, only the sheet turns black.
 function applyLight(){
- const night=evening&&!shownLayers.size
- mode.value=night?1.15:1
- // Evening: the ceiling lamps are off, only the strips are on.
- lampLevel.value=night?0:1
- lampGlass.color.set(night?0x5d5349:led.color)
- lamps.forEach(light=>{light.intensity=night?0:1.58})
- coveLight.intensity=night?0:.55 // in the evening its place takes a light without a highlight
- stripLights.forEach(light=>{light.intensity=night?light.userData.evening:0})
- sky.intensity=night?.24:.91
- scene.environmentIntensity=night?.07:.225
- waterLight.value=night?.42:1
+ dim(0)
  setSheet(evening);systemsBackground.set(shade(paper))
- setPlanLook(evening?'evening':'day')
+ setPlanLook(evening?'evening':'day');fillLight()
  if(planView&&!shownLayers.size)scene.background=planBackground
  document.body.classList.toggle('night',evening)
  if(shownLayers.size&&planView)tintFrame(planNear)
@@ -32,7 +32,7 @@ function applyLight(){
 
 // «Инженерка»: the finish, furniture and fixtures disappear, the networks are drawn on a sheet over the thin outline of the room.
 const boardPart=id=>id==='manifold'||id?.startsWith('far-')
-// The mixers stay with the water, in the neutral grey of equipment.
+// The board and the mixers stay with the water, the mixers in the neutral grey of equipment.
 const mixers=new Set(['shower-mixer','basin-faucet']),mixerBody=drawn(0xc3cbd0)
 function setSystems(ids){
  finish()
@@ -40,14 +40,14 @@ function setSystems(ids){
  applyLight()
  const on=shownLayers.size>0,water=shownLayers.has('water'),walls=on&&!(shownLayers.size===1&&shownLayers.has('frame'))
  for(const object of [model,taps])object.traverse(o=>{
-  const id=parts.get(o),look=water&&mixers.has(id)?mixerBody:undefined
+  const id=parts.get(o),look=!water?undefined:mixers.has(id)?mixerBody:boardPart(id)?photo(o.userData.finish??o.material):undefined
   if(id){
    o.userData.finish??=look&&o.material
    if(o.userData.finish)o.material=look??o.userData.finish
    if(!look)o.userData.finish=undefined
   }
   // The camera and the pointer see layer 0 only.
-  o.layers.set(!on||look||water&&boardPart(id)?0:1)
+  o.layers.set(!on||look?0:1)
  })
  mirror.visible=!on;systems.visible=on
  const visible=new Set([...shownLayers].flatMap(id=>layers[id]))
@@ -325,20 +325,20 @@ function animate(dt){
   m.t=m.target>m.t?Math.min(1,m.t+dt/m.seconds):Math.max(0,m.t-dt/m.seconds)
   m.apply(m.t*m.t*(3-2*m.t),m.target);showInsides();dirty=true
  }
- for(const id in films)soak(id,dt)
+ dim(dt);for(const id in films)soak(id,dt)
  if(flowing.size)dirty=true
 }
-window.lightState=()=>({lamps:lamps.map(l=>l.intensity),lens:lampGlass.color.getHex(),strip:led.color.getHex(),stripLevel:mode.value,lampGlow:lampLevel.value,sky:sky.intensity,environment:scene.environmentIntensity,bounce:stripLights.map(l=>l.intensity)})
+window.lightState=()=>({lamps:lampLevel.value,glass:lampGlass.emissiveIntensity,strip:led.color.getHex(),evening:roomLight.evening})
 window.sceneState=()=>({open:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&!id.startsWith('key: ')),pressed:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&id.startsWith('key: ')).map(id=>id.slice(5)),moving:Object.values(mechanisms).some(m=>m.t!==m.target),water:[...flowing],systems:[...shownLayers]})
 window.settle=settle
 window.advance=animate // plays the scene by the given number of seconds
 // Turns the camera and counts the pixels that change when only the near plane moves: surfaces in one plane flicker, all others stay.
 window.flicker=(yawBy=0,pitchBy=0)=>{
- const gl=R.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,near=camera.near,from=camera.rotation.clone()
- const frame=scale=>{camera.near=near*scale;camera.updateProjectionMatrix();R.render(scene,camera);const a=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
- camera.rotation.y+=yawBy;camera.rotation.x+=pitchBy
+ const gl=R.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,near=camera.near
+ const frame=scale=>{camera.near=near*scale;aim();R.render(scene,camera);const a=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);return a}
+ yaw+=yawBy;pitch+=pitchBy
  const a=frame(1),b=frame(1.02);let count=0
  for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>14)count++
- camera.near=near;camera.rotation.copy(from);camera.updateProjectionMatrix();dirty=true
+ camera.near=near;yaw-=yawBy;pitch-=pitchBy;aim()
  return count/(w*h)
 }

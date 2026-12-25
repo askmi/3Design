@@ -45,6 +45,40 @@ export const drawn=(color,props={})=>inkOf(new T.MeshMatcapMaterial({matcap:rim(
 export const flat=(color,props={})=>inkOf(new T.MeshBasicMaterial({toneMapped:false,...props}),color)
 export const lines=(points,color=halftone)=>new T.LineSegments(new T.BufferGeometry().setFromPoints(points.map(p=>new T.Vector3(...p))),inkOf(new T.LineBasicMaterial({toneMapped:false}),color))
 
+// Equipment on the sheet looks like a photo of goods, the same day and evening, whatever light the room has: two lamps over the middle of the room,
+// a warm one behind them and a studio of soft boxes for metal to reflect. `boxes`: direction and light of each one.
+const boxes=[[-.764,.515,.389,.571],[-.695,.626,-.354,.431],[.859,.501,-.106,1.309],[-.030,.348,.937,4.],[.213,.525,-.824,.356],[0,1,0,.367]]
+const photoLight=`
+{
+ const vec4 at[3]=vec4[3](vec4(0.,2.31,-.83,1.),vec4(0.,2.31,.68,1.),vec4(0.,2.69,1.36,1.));
+ // three.js fills this in only when the scene has lamps of its own.
+ material.multiScatteringCompensation=1.+material.specularColorBlended*(1./(material.dfg.x+material.dfg.y)-1.);
+ for(int k=0;k<3;k++){
+  vec3 way=(viewMatrix*at[k]).xyz-geometryPosition;float far=length(way);directLight.direction=way/far;
+  directLight.color=k<2?vec3(1.58,1.300,1.040)*getDistanceAttenuation(far,4.,1.65):vec3(.55,.321,.140)*getDistanceAttenuation(far,2.6,1.5);
+  RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+ }
+ vec3 up=transformNormalByInverseViewMatrix(geometryNormal,viewMatrix),view=transformDirectionByInverseViewMatrix(geometryViewDir,viewMatrix);
+ irradiance+=.91*mix(vec3(.923,.791,.701),vec3(1.,.896,.783),.5+.5*up.y);
+ iblIrradiance+=PI*studio(up,1.);radiance+=studio(normalize(mix(reflect(-view,up),up,pow4(material.roughness))),material.roughness);
+}`
+const studio=`
+float studio(vec3 way,float rough){
+ const vec4 box[6]=vec4[6](${boxes.map(box=>`vec4(${box.map(v=>v.toFixed(3))})`)});
+ float light=.3-.2*min(way.y,0.)+.4*pow2(max(way.y,0.)),sharp=2.+1./(2.*pow4(rough)+.01);
+ for(int k=0;k<6;k++)light+=box[k].w*sharp*exp(sharp*(dot(way,box[k].xyz)-1.))/(2.*PI*(1.-exp(-2.*sharp)));
+ return .225*light;
+}
+`
+const photos=new Map()
+export function photo(material){
+ if(!photos.has(material))photos.set(material,Object.assign(material.clone(),{onBeforeCompile(s){
+  s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>'+studio)
+   .replace('#include <lights_fragment_maps>',photoLight).replace('#include <tonemapping_fragment>','gl_FragColor.rgb=ACESFilmicToneMapping(gl_FragColor.rgb*.89);')
+ }}))
+ return photos.get(material)
+}
+
 // The building is an underlay: thin grey edges and a breath of tone on the floor and walls.
 // outline: corners of the room [x,z] in order; doors: [x1,z1,x2,z2,height].
 export function shell(outline,height,doors=[]){

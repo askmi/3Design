@@ -3,13 +3,14 @@
 <!--POSTER--><div id="load" role="status">Загрузка интерьера…</div>
 <header><div><small>ВАННАЯ &nbsp; / &nbsp; 3D</small><b>Erding Pearl</b></div>
 <div class="scene-tools">
- <button id="wood-toggle" popovertarget="wood-picker" aria-label="Выбрать МДФ" disabled>
+ <button id="realism-toggle" aria-pressed="false" hidden>Реализм</button>
+ <button id="wood-toggle" data-live popovertarget="wood-picker" aria-label="Выбрать МДФ" disabled>
   <img id="wood-thumbnail" alt="" hidden><span>MDF</span><span aria-hidden="true">▾</span>
  </button>
- <button id="holder-toggle" popovertarget="holder-picker" title="Гигиенический бокс: бумага и ёршик">WC-бокс<span aria-hidden="true">▾</span></button>
+ <button id="holder-toggle" data-live popovertarget="holder-picker" title="Гигиенический бокс: бумага и ёршик">WC-бокс<span aria-hidden="true">▾</span></button>
  <button id="light-toggle" popovertarget="light-picker">Свет<span aria-hidden="true">▾</span></button>
- <button id="systems-toggle" popovertarget="systems-picker" aria-pressed="false">Инженерка<span aria-hidden="true">▾</span></button>
- <button id="save">↓ GLB</button>
+ <button id="systems-toggle" data-live popovertarget="systems-picker" aria-pressed="false">Инженерка<span aria-hidden="true">▾</span></button>
+ <button id="save" data-live>↓ GLB</button>
 </div></header>
 <section id="wood-picker" class="menu" popover aria-labelledby="wood-title">
  <h2 id="wood-title">Декоры МДФ</h2>
@@ -31,6 +32,6 @@
  <button data-system="vent" aria-pressed="false">Вентиляция</button>
 </section>
 <aside id="inspect" aria-live="polite" hidden></aside>
-<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><nav id="views"><!--VIEWS--></nav><div id="legend" hidden></div><div id="help">Нажмите на предмет, чтобы открыть или включить · Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
+<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><nav id="views"><!--VIEWS--></nav><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
 <script>onerror=m=>{const load=document.querySelector('#load');load.hidden=false;load.className='failed';load.textContent=m}</script>
 <!--SCENE--></html>

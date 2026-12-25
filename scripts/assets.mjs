@@ -32,6 +32,15 @@ export function emit(name,data,{inline=false}={}){
 export const lossless=file=>cached(fs.readFileSync(file),'lossless',data=>sharp(data).webp({lossless:true,effort:6,exact:true}).toBuffer())
 export const picture=(file,{width,format='webp',quality=82})=>cached(fs.readFileSync(file),`${format} ${width} ${quality}`,data=>
  sharp(data).resize({width,withoutEnlargement:true})[format]({quality,effort:format==='avif'?4:5,...(format==='avif'&&{chromaSubsampling:'4:4:4'})}).toBuffer())
+// A photo of a control panel without the light of its studio: every pixel divided by the bare metal around it. The metal turns into the middle grey 188,
+// that is a half in linear light, only the print and the buttons differ from it. area: the strip of the photo, spots: where the buttons are, [left, top, right, bottom].
+export const print=(file,area,spots)=>cached(fs.readFileSync(file),'print 1 '+JSON.stringify([area,spots]),async data=>{
+ const {data:photo,info:{width,height}}=await sharp(data).removeAlpha().raw().toBuffer({resolveWithObject:true}),[x0,y0,x1,y1]=area,w=x1-x0,h=y1-y0
+ const linear=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4,screen=v=>Math.round(255*(v<=.0031308?12.92*v:1.055*Math.min(1,v)**(1/2.4)-.055))
+ const metal=await sharp(photo,{raw:{width,height,channels:3}}).extract({left:x0,top:y0,width:w,height:h}).greyscale().median(41).raw().toBuffer(),out=Buffer.alloc(width*height*3,screen(.5))
+ for(const [a,b,c,d] of spots)for(let y=b;y<d;y++)for(let x=a;x<c;x++)for(let k=0;k<3;k++)out[(y*width+x)*3+k]=screen(linear(photo[(y*width+x)*3+k])/linear(metal[(y-y0)*w+x-x0])/2)
+ return sharp(out,{raw:{width,height,channels:3}}).webp({lossless:true,effort:6}).toBuffer()
+})
 // The factory model has 350 000 triangles. Flat and hidden areas are merged with an error under 0.05 mm,
 // positions take 16 bits (8 µm), normals 16 bits. Layout: count, then [id, vertices, indices, bytes, bytes, min xyz, step] and two streams per mesh.
 export const model=file=>cached(fs.readFileSync(file),'meshopt 1',async data=>{

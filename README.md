@@ -15,7 +15,7 @@
 | docs/ и .agents/skills/ | Описания комнат и материалов, правила правок и проверки |
 | dist/ | Собранный статический сайт |
 
-Для локального запуска выполните `npm ci` и `npm run dev`. Ванную одним файлом без сервера собирает `npm run build:file`. Для проверки `npm test` использует установленный Chrome. Команда `npm run render` обновляет PNG и GLB ванной. `npm run texture` готовит вырезку WOODECO из локального эталона.
+Для локального запуска выполните `npm ci` и `npm run dev`. Ванную одним файлом без сервера собирает `npm run build:file`. Для проверки `npm test` использует установленный Chrome. Команда `npm run render` обновляет планы, щиток, инженерку и GLB ванной, остальные картинки галереи считает Blender: [технология](docs/visualization.md). `npm run texture` готовит вырезку WOODECO из локального эталона.
 
 Сайт: https://3design-3228.vercel.app, ванная — https://3design-3228.vercel.app/bathroom/. Vercel публикует ветку `main` по настройкам из `vercel.json`. Папка `references/` на Vercel не загружается. Уменьшенные фото для подсказок лежат в `assets/samples/`, их создаёт `npm run materials`.
 

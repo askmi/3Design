@@ -7,7 +7,8 @@ import {buildViewer} from './viewer.mjs'
 fs.rmSync(site,{recursive:true,force:true})
 await buildViewer()
 const {server,url}=await serve(0,site)
-const b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+// The same graphics card as on the site, so the first picture and the live scene agree. SOFTWARE_GL=1 is for a computer without one.
+const b=await chromium.launch({channel:'chrome',args:process.env.SOFTWARE_GL?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[]})
 try{
 const page=await b.newPage({viewport:{width:960,height:760}})
 page.on('pageerror',e=>console.log(e.message.slice(0,500)));page.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(0,800))})
@@ -22,29 +23,20 @@ if(!draft){
  for(const [name,w,h] of [['wide',2880,1200],['tall',1170,2786]])save('assets/posters/bathroom/'+name+'.png',await page.evaluate(([w,h])=>window.capture('Умывальник',w,h),[w,h]))
 }
 for(let i=0;i<3;i++)save('.preview/material-'+i+'.png',await page.evaluate(i=>window.captureWood(i),i))
-// View, file, size at scale 1; `draft` rows are also in the quick run, `layers` turn the engineering drawing on.
-for(const [view,file,w,h,{draft:quick,layers}={}] of [
+// View, file, size at scale 1; `draft` rows are only in the quick run, `layers` turn the engineering drawing on.
+// The other gallery pictures of the bathroom are Cycles frames: scripts/blender/, see docs/visualization.md.
+for(const [view,file,w,h,{draft:quick=false,layers}={}] of [
  ['Текстура','grain',490,440,{draft:true}],
  ['Дверь','door',540,490,{draft:true}],
  ['Полка','shelf',620,395,{draft:true}],
  ['Душ','shower',510,550,{draft:true}],
- ['Трап','drain',650,420],
- ['Унитаз','wc',555,560],
- ['Электрика','switches',580,430],
- ['Полки у зеркала','shelves',478,620],
- ['Глубина','depth',560,500],
- ['Выступ','return',530,560],
- ['Разделение','divider',580,455],
- ['Лейка','wand',460,540],
- ['Раковина','sink',580,430],
  ['Умывальник','mirror',500,550,{draft:true}],
  ['Сверху','plan',430,560],
  ['3D-план','isometric',560,520],
  ['Щиток','board',500,560],
- ['3D-план','xray',560,520,{layers:['frame','water','power','vent']}],
- ['Полотенцесушитель','rail',540,490]
+ ['3D-план','xray',560,520,{layers:['frame','water','power','vent']}]
 ]){
- if(draft&&!quick)continue
+ if(draft!==quick)continue
  save((draft?'.preview/':'assets/renders/bathroom/')+file+'.png',await page.evaluate(args=>window.capture(...args),[view,w*scale,h*scale,layers]))
  console.log(file)
 }
