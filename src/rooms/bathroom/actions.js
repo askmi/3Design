@@ -86,6 +86,43 @@ for(const button of systemButtons)button.onclick=()=>{
  if(!ids.delete(id))ids.add(id)
  if(ids.size)setSystems(ids);else systemsPicker.hidePopover()
 }
+// «Инженерка» of the hallway: the switchboard opens, the list shows its lines, a line frames its breaker and, thinner, the RCD before it.
+const deviceButtons=new Map()
+{
+ const add=(parent,tag,text)=>{const o=document.createElement(tag);o.textContent=text;parent.append(o);return o}
+ const row=(id,number,name,rating,more)=>{
+  const button=add(hallSystems,'button','');button.dataset.device=id;button.setAttribute('aria-pressed','false')
+  add(button,'i',number);add(button,'span',name);add(button,'i',rating??'');if(more)add(button,'small',more)
+  button.onclick=()=>{hideCard();markDevice(button.getAttribute('aria-pressed')==='true'?undefined:id)}
+  deviceButtons.set(id,button)
+ }
+ add(hallSystems,'h2',switchboard.name);add(hallSystems,'p',switchboard.board+'. Ввод '+switchboard.feed)
+ for(const {line,id,rating,load,cable,rcd} of switchboard.lines)row(id,line,load,rating,[id,cable,rcd?'УЗО '+rcd:'без УЗО'].join(' · '))
+ add(hallSystems,'h2','Приборы')
+ for(const [id,{title,rating,line}] of Object.entries(switchboard.devices))if(!line)row(id,'',title,title.includes(rating)||id.startsWith('QD')?'':rating)
+ add(hallSystems,'h2','Блоки питания лент')
+ for(const {id,load,line,article,rating} of switchboard.supplies)row(id,line,load,rating,[id,article,'в винной секции'].join(' · '))
+}
+const supplies=new Set(switchboard.supplies.map(({id})=>id)),panelView=()=>matchMedia('(max-width:500px)').matches?'Щиток над списком':'Коридор • Щиток'
+let atSupplies=false
+// The power supplies are in another place: the eye goes there, the glass door opens and the cover comes off.
+function showSupplies(on){
+ if(on===atSupplies)return
+ atSupplies=on;toggle('hall-wine',on);toggle('hall-wine-power',on)
+}
+function markDevice(id){
+ for(const [key,button] of deviceButtons)button.setAttribute('aria-pressed',String(key===id))
+ if(id)deviceButtons.get(id).scrollIntoView({block:'nearest'})
+ const rcd=switchboard.lines.find(line=>line.id===id)?.rcd,color=networks.power.color
+ if(hallSystems.matches(':popover-open')&&supplies.has(id)!==atSupplies&&id){showSupplies(supplies.has(id));view(atSupplies?'Блоки питания':panelView())}
+ hallway?.mark([...id?[[id,color,.0032]]:[],...rcd?[[rcd,color,.0012]]:[]]);dirty=true
+}
+hallSystems.addEventListener('toggle',event=>{
+ const open=event.newState==='open';if(!hallway)return
+ if(open)view(panelView())
+ else{showSupplies(false);markDevice();if(pinned)hideCard()}
+ toggle('hall-panel',open)
+})
 // Where the texts of the drawing must not go.
 const takenByList=()=>{if(!systemsPicker.matches(':popover-open'))return [];const r=systemsPicker.getBoundingClientRect();return [[r.left,r.top,r.right,r.bottom]]}
 
@@ -296,7 +333,9 @@ const actions={
  'overhead-shower':()=>shower(flowing.has('overhead')?null:'overhead'),'hand-shower':()=>shower(flowing.has('hand')?null:'hand'),
  'hygienic-shower':()=>pour('hygienic'),'basin-faucet':()=>pour('basin'),
  switches:press,'vent-switch':press,'flush-plate':press,
- ...Object.fromEntries(Object.keys(objects).filter(id=>id.startsWith('far-')).map(id=>[id,showCatalogue]))
+ ...Object.fromEntries(Object.keys(objects).filter(id=>id.startsWith('far-')).map(id=>[id,showCatalogue])),
+ // The devices of the switchboard in the hallway.
+ ...Object.fromEntries(Object.keys(switchboard.devices).map(id=>['el-'+id,mesh=>{if(hallSystems.matches(':popover-open'))markDevice(id);showCatalogue(mesh)}]))
 }
 // Plumbing parts open the card with the catalogue link on a plain click; the next click or turn closes it.
 function showCatalogue(mesh){const id=parts.get(mesh);if(pointer&&id!==closed)pinCard(id)}
@@ -326,6 +365,8 @@ function animate(dt){
 window.lightState=()=>({lamps:lampLevel.value,glass:lampGlass.emissiveIntensity,strip:led.color.getHex(),evening:roomLight.evening})
 window.sceneState=()=>({open:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&!id.startsWith('key: ')),pressed:Object.keys(mechanisms).filter(id=>mechanisms[id].t===1&&id.startsWith('key: ')).map(id=>id.slice(5)),moving:Object.values(mechanisms).some(m=>m.t!==m.target),water:[...flowing],systems:[...shownLayers]})
 window.settle=settle
+// Where a device of the switchboard is on the screen, for the checks.
+window.deviceAt=id=>{const o=[...parts].find(([,part])=>part==='el-'+id)[0],at=new T.Box3().setFromObject(o).getCenter(new V()).project(camera);return [(at.x+1)/2*canWidth(),(1-at.y)/2*canHeight()]}
 window.advance=animate // plays the scene by the given number of seconds
 // Turns the camera and counts the pixels that change when only the near plane moves: surfaces in one plane flicker, all others stay.
 window.flicker=(yawBy=0,pitchBy=0)=>{

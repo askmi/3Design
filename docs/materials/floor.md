@@ -8,7 +8,10 @@
 - Размер плитки: 20 × 120 см, соотношение сторон 1:6.
 - Внешний вид: светлый нейтральный бежево-серый оттенок клёна, тонкий продольный древесный рисунок, матовая поверхность, прямые узкие швы. Без оранжевого тона и глянца.
 - Фото фактического образца: `references/materials/ecoceramic-bergen-maple-074-store-sample.png`.
-- Страница коллекции производителя: https://www.ecoceramic.es/coleccion/bergen/
+- Толщина 6 мм, кромка ректифицированная, код товара 8429991740429.
+- Коллекция и заводские изображения: https://dimora-shop.ca/en/products/ecoceramic/bergen
+- Плитка владельца, лицо доски и заводские интерьеры: `references/materials/ecoceramic-bergen-maple-074-owner-*.jpg` и `ecoceramic-bergen-maple-074-factory-*.jpg`. Тон берётся с образца из магазина: при белом 235 плитка около RGB 193, 179, 163.
+- Текстура для 3D: `assets/textures/hallway/maple.jpg`, восемь разных досок, собирает `scripts/hall-textures.py`.
 - Каталог производителя 2026, разворот Bergen (страницы 210–211): https://www.ecoceramic.es/wp-content/uploads/2026/03/ECOCERAMIC-GENERAL-CATALOGUE-2026_web.pdf
 
 Сохранить это покрытие во всей квартире при правках существующих и создании новых ракурсов, если пользователь явно не задаст другое.

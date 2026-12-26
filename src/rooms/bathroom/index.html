@@ -10,6 +10,7 @@
  <button id="holder-toggle" data-live popovertarget="holder-picker" title="Гигиенический бокс: бумага и ёршик">WC-бокс<span aria-hidden="true">▾</span></button>
  <button id="light-toggle" popovertarget="light-picker">Свет<span aria-hidden="true">▾</span></button>
  <button id="systems-toggle" data-live popovertarget="systems-picker" aria-pressed="false">Инженерка<span aria-hidden="true">▾</span></button>
+ <button id="hall-systems-toggle" popovertarget="hall-systems" aria-expanded="false">Инженерка<span aria-hidden="true">▾</span></button>
  <button id="save" data-live>↓ GLB</button>
 </div></header>
 <section id="wood-picker" class="menu" popover aria-labelledby="wood-title">
@@ -31,8 +32,9 @@
  <button data-system="power" aria-pressed="false">Электрика</button>
  <button data-system="vent" aria-pressed="false">Вентиляция</button>
 </section>
+<section id="hall-systems" class="menu" popover="manual" aria-label="Инженерка коридора"></section>
 <aside id="inspect" aria-live="polite" hidden></aside>
-<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><nav id="views"><!--VIEWS--></nav><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span class="touch"> · Щипок приближает · Удержание расскажет о предмете</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
+<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><div id="places"><button id="other-room" class="live">Коридор →</button><nav id="views"><!--VIEWS--></nav><nav id="hall-views" hidden><!--HALL_VIEWS--><!--BED_VIEWS--></nav></div><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span class="touch"> · Щипок приближает · Удержание расскажет о предмете</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
 <script>
 // A request that failed for good: the picture stays, with the reason in plain words and a way to try again.
 function fail(text='Не удалось загрузить интерьер. Проверьте связь и попробуйте ещё раз.',again=()=>location.reload()){

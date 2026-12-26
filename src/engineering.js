@@ -211,3 +211,36 @@ export class Callouts{
   const auto=renderer.autoClear;renderer.autoClear=false;renderer.render(this.scene,this.camera);renderer.autoClear=auto
  }
 }
+
+// Electrical panel of the flat, for «Инженерка» and the 3D board (src/rooms/hallway/panel.js).
+// Source: references/electrical/panel-single-line-diagram.png and panel-assembly-diagram.png, goods: panel-estimate-goods.png.
+// `ref` is the id of the card photo and link in materials.json.
+const mcb=(article,rating,ref)=>({article,rating,ref})
+const C10=mcb('MC110A','C10','hager-mc110a-mcb-1p-c10'),C16=mcb('MC116A','C16','hager-mc116a-mcb-1p-c16'),C32=mcb('MC132A','C32','hager-mc132a-mcb-1p-c32')
+// [line, breaker, kind, load, cable section, RCD]
+const panelLines=[
+ [1,'QF2',C10,'WiFi','1,5',null],[2,'QF3',C10,'Свет: спальня, кухня-гостиная','1,5',null],[3,'QF4',C10,'Свет: санузел','1,5',null],[4,'QF5',C10,'Подсветка (трансформаторы)','1,5',null],
+ [5,'QF6',C10,'Вентмашина','1,5','QD1'],[6,'QF7',C10,'Насос отопления','1,5','QD1'],[7,'QF8',C16,'Кондиционер 1','2,5','QD1'],[8,'QF9',C16,'Кондиционер 2','2,5','QD1'],
+ [9,'QF10',C32,'Варочная панель','6','QD2'],
+ [10,'QF11',C16,'Духовой шкаф','2,5','QD3'],[11,'QF12',C16,'Розетки: фартук','2,5','QD3'],[12,'QF13',C16,'Розетки: остров','2,5','QD3'],[13,'QF14',C16,'Посудомойка','2,5','QD3'],[14,'QF15',C10,'Холодильник','1,5','QD3'],
+ [15,'QF16',C16,'Розетки: спальня','2,5','QD4'],[16,'QF17',C16,'Розетки: гостиная','2,5','QD4'],
+ [17,'QF18',C16,'Розетки: санузел','2,5','QD5'],[18,'QF19',C16,'Стиральная машина','2,5','QD5'],[19,'QF20',C16,'Сушильная машина','2,5','QD5']
+].map(([line,id,kind,load,section,rcd])=>({line,id,...kind,load,cable:`ВВГнг(А)-LS 3×${section}`,rcd}))
+const unit=(title,article,rating,ref)=>({title,article,rating,ref,line:null})
+const devices={
+ QF1:unit('QF1 · вводной автомат 2P C40','MC240A','C40','hager-mc240a-mcb-2p-c40'),
+ KV1:unit('KV1 · реле напряжения RBUZ D2-63','D2-63','63 А','rbuz-d2-63-voltage-relay'),
+ XT1:unit('XT1 · распределительный блок, фаза','plc-kbr80','80 А','ekf-kbr80-distribution-block'),
+ XT2:unit('XT2 · распределительный блок, нейтраль','plc-kbr80','80 А','ekf-kbr80-distribution-block'),
+ ...Object.fromEntries(panelLines.map(item=>[item.id,{title:`${item.id} · ${item.rating} · ${item.load}`,article:item.article,rating:item.rating,ref:item.ref,line:item.line}])),
+ ...Object.fromEntries([1,2,3,4,5].map(n=>['QD'+n,unit(`QD${n} · УЗО 40 А, 30 мА, тип A`,'CDA240D','40 А / 30 мА','hager-cda240d-rccb-2p-40a-30ma')])),
+ XPE1:unit('XPE1 · шина земли','KN26E',null,'hager-kn26e-earth-terminal'),
+ ...Object.fromEntries([1,2,3,4,5].map(n=>['XN'+n,unit(`XN${n} · шина нейтрали`,'KN06N',null,'hager-kn06n-neutral-terminal')]))
+}
+export const panel={
+ name:'Электрика',board:'Щиток Hager Volta VU48NE, 4 × 12 модулей',ref:'hager-volta-vu48ne-enclosure',
+ feed:'ВВГнг(А)-LS 3×10, TN-C-S, 230 В',comb:'hager-kdn163a-busbar-1p-12m',
+ lines:panelLines,devices,
+ // Power supplies of the strips, all on line 4, in the top of the wine section. Which strips each one feeds is our proposal.
+ supplies:[['PS1','ленты ванной'],['PS2','ниша, зеркало и щиток'],['PS3','винная секция']].map(([id,load])=>({id,load,line:4,article:'XLG-100-24-A',rating:'24 В'}))
+}

@@ -13,6 +13,24 @@ button,nav{pointer-events:auto;color:white;background:#211d19c9;border:1px solid
 nav{display:flex;padding:4px;flex-wrap:wrap;justify-content:center}
 nav button{background:transparent;border:none;backdrop-filter:none}
 button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;background:#f9f4eb}
+/* The button to the other room and the menu of views of this one. */
+#places{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%}
+#places nav{min-width:0}
+#other-room{flex:none;white-space:nowrap;border-color:#bfae98}
+#other-room[aria-busy="true"]{opacity:.6}
+/* These belong to the bathroom only. */
+.hallway #realism-toggle,.hallway #holder-toggle,.hallway #systems-toggle,.hallway #save,body:not(.hallway) #hall-systems-toggle{display:none}
+/* «Электрика» of the hallway: the lines of the switchboard and its devices. */
+#hall-systems{width:min(330px,calc(100vw - 24px));padding:12px}
+#hall-systems h2{font-size:15px;margin:0;padding:0 4px}
+#hall-systems h2~h2{font-size:13px;margin-top:12px}
+#hall-systems p{font-size:12px;color:#d1c4b4;margin:3px 4px 8px}
+#hall-systems button{display:grid;grid-template-columns:22px 1fr auto;gap:0 8px;min-height:40px;font-size:13px;padding:5px 8px}
+#hall-systems button::after{display:none}
+#hall-systems button[aria-pressed="true"]{border-color:#ff9a33}
+#hall-systems button small{grid-column:2/-1;font:11px system-ui;letter-spacing:0;color:#d1c4b4}
+#hall-systems i{font-style:normal;color:#ffb066}
+#hall-systems button>i:first-child{color:#d1c4b4}
 #help{font-size:12px;text-shadow:0 1px 4px black}
 #load{position:absolute;top:45%;width:100%;text-align:center;animation:late .4s 3s both}
 #load.failed{animation:none;opacity:1;left:0;right:0;margin:auto;width:min(340px,100% - 32px);padding:16px;background:#28241ff7;border-radius:14px}
@@ -35,7 +53,7 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
 .scene-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 .scene-tools>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:42px;padding:0 16px;white-space:nowrap}
 .scene-tools>button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-#systems-toggle[aria-pressed="true"],#realism-toggle[aria-pressed="true"]{border-color:#bfae98;background-color:#5a4c3c;color:#fff}
+#systems-toggle[aria-pressed="true"],#hall-systems-toggle[aria-expanded="true"],#realism-toggle[aria-pressed="true"]{border-color:#bfae98;background-color:#5a4c3c;color:#fff}
 /* The line under «Реализм» grows while its pictures arrive. */
 #realism-toggle[aria-busy="true"]{background-image:linear-gradient(#f3dfc2,#f3dfc2);background-repeat:no-repeat;background-position:0 100%;background-size:calc(var(--part,0)*100%) 3px}
 @media(hover:none){#realism-toggle[aria-pressed="false"]:hover{color:#fff;background-color:#211d19c9}}
@@ -73,6 +91,11 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
 #inspect p{font-size:13px;line-height:1.35;margin:8px 0 0}
 #inspect img{display:block;width:100%;max-height:min(240px,34dvh);object-fit:contain;background:#fff;border-radius:8px;margin-top:10px}
 #inspect:has(section+section) img{max-height:min(170px,22dvh)}
+#inspect .choices{display:grid;gap:4px;margin-top:10px}
+#inspect .choices button{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;text-align:left;padding:5px;background:transparent;border:1px solid transparent;border-radius:8px;font-size:13px;min-height:52px;backdrop-filter:none}
+#inspect .choices button[aria-pressed="true"]{border-color:#bfae98;background:#f5ede11e}
+#inspect .choices button[aria-busy="true"]{opacity:.6}
+#inspect .choices img{width:52px;height:46px;object-fit:cover;margin:0;border-radius:4px}
 #inspect small{font:12px system-ui;letter-spacing:0;color:#d1c4b4;margin:4px 0 0}
 #inspect a{display:inline-block;color:var(--focus);font-size:13px;padding:8px 0 2px}
 #inspect .close,#help .touch{display:none}
@@ -90,7 +113,7 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  #inspect section>*{grid-column:2;justify-self:start}
  #inspect section>p{margin-top:0}
  #inspect section>img{grid-column:1;grid-row:1/span 4;width:104px;height:104px;margin:0}
- body:has(#inspect:not([hidden])) #cross{visibility:hidden}
+ body:has(#inspect:not([hidden])) :is(#cross,#hall-systems){visibility:hidden}
 }
 
 /* The drawing and the 3D plan lie on a light sheet, the texts turn dark. */
@@ -112,7 +135,8 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  .scene-tools{gap:4px}
  .scene-tools>button{gap:4px;height:34px;padding:0 8px;font-size:11px}
  #wood-thumbnail{width:18px;height:18px}
- footer nav{width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
+ #places{width:100%;gap:6px}
+ footer nav{flex:1;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
  footer nav button{flex:none;white-space:nowrap}
  #help .wide{display:none}
  #legend{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;pointer-events:auto;width:100%;padding:2px}
@@ -126,6 +150,8 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  .scene-tools{flex-wrap:nowrap;gap:3px}
  .scene-tools>button{height:36px;padding:0 7px}
  footer{gap:6px}
+ #hall-systems{max-height:36dvh;width:calc(100vw - 16px);top:auto!important;bottom:104px;left:8px!important;right:8px}
+ .hallway:has(#hall-systems:popover-open) #cross{visibility:hidden}
  #systems-picker:popover-open{display:grid;grid-template-columns:1fr 1fr;gap:4px;min-width:0}
  #systems-picker>button+button{margin-top:0}
 }
@@ -135,7 +161,8 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  header>div:first-child{display:none}
  .scene-tools>button{height:34px}
  footer{padding:6px 8px;gap:4px}
- footer nav{width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
+ #places{width:100%;gap:6px}
+ footer nav{flex:1;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
  footer nav button{flex:none;white-space:nowrap;padding:7px 12px}
  #help{display:none}
  #cross{grid-template-columns:repeat(3,36px)}
@@ -150,7 +177,7 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  :root{--big:1.75}
 }
 @media(min-width:2400px) and (min-height:1300px){
- header>*,footer>nav,#legend,#help,#cross>button,.menu>*,#inspect>*{zoom:var(--big)}
+ header>*,footer nav,#other-room,#legend,#help,#cross>button,.menu>*,#inspect>*{zoom:var(--big)}
  #cross{grid-template-columns:repeat(3,auto)}
  #cross button{width:42px}
  .menu{min-width:calc(190px*var(--big))}

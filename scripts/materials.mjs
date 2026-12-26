@@ -4,6 +4,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
+import {panel} from '../src/engineering.js'
 const read=file=>JSON.parse(fs.readFileSync(file))
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const folders={'references/renders/':'design','references/drawings/':'drawing','references/':'reference','assets/renders/':'design','assets/textures/bathroom/egger/':'reference'}
@@ -12,7 +13,15 @@ const kinds=['renders','drawings','materials','furniture','appliances','plumbing
 const rooms=['bathroom','bedroom','entryway','hallway','kitchen','living-room','shared']
 const samples='assets/samples/'
 export const loadMaterials=()=>read('materials.json')
-export const loadObjects=()=>read('src/rooms/bathroom/objects.json')
+// The devices of the switchboard live in the table of the drawing, with the line they protect in the note.
+const lines=new Map(panel.lines.map(line=>[line.id,line]))
+const devices=Object.fromEntries(Object.entries(panel.devices).map(([id,{title,rating,ref}])=>{
+ const line=lines.get(id)
+ const fed=panel.lines.filter(line=>line.rcd===id).map(line=>line.line)
+ const note=line?[`Линия ${line.line}: ${line.load}`,rating,line.cable,line.rcd?'УЗО '+line.rcd:'без УЗО'].join(' · '):fed.length?`${rating} · линии ${fed.join(', ')}`:rating
+ return ['el-'+id,{name:line?`${id} · ${line.load}`:title,refs:[ref],...note&&{note}}]
+}))
+export const loadObjects=()=>({...read('src/rooms/bathroom/objects.json'),...read('src/rooms/hallway/objects.json'),...read('src/rooms/bedroom/objects.json'),...devices})
 // The hash in the name makes a stale photo visible as a missing file.
 export const samplePath=item=>/\.(png|jpe?g|webp)$/.test(item.path??'')?samples+item.id+'-'+item.hash.slice(0,8)+'.jpg':null
 function samplePaths(items){

@@ -32,6 +32,10 @@ export async function buildViewer({standalone=false,out=site}={}){
   for(const station in room.stations)for(const light of ['day','evening'])for(const size of ['full','small'])((pictures[station]??={})[light]??={})[size]=await file(`${station}-${light}-${size}.bin`)
   realism={...room,shape:await file('shape.bin'),pictures}
  }
+ const hall=Object.fromEntries(await Promise.all(['loom','maple','view'].map(async name=>[name,await add('hall-'+name+'.jpg',fs.readFileSync('assets/textures/hallway/'+name+'.jpg'))])))
+ // The bedroom: the page asks for these files on the way to the hallway, a finish of the panel when it is chosen.
+ const bedroom=Object.fromEntries(await Promise.all([['bed','models/bedroom/bed.bin'],['clothes','models/bedroom/clothes.bin'],...['laptop','stool','head-panels','head-channels'].map(id=>[id,`models/bedroom/${id}.bin`]),['wardrobe-soft','textures/bedroom/wardrobe-soft.webp'],['laurent','textures/bedroom/laurent.webp'],['linen','textures/bedroom/linen-normal.webp'],...['sun'].flatMap(id=>[[id+'Normal',`textures/bedroom/${id}-normal.webp`],[id+'NormalSmall',`textures/bedroom/${id}-normal-small.webp`],[id+'Light',`textures/bedroom/${id}-light.webp`],[id+'Height',`textures/bedroom/${id}-height.webp`]])].map(async([key,file])=>[key,await add('bedroom-'+path.basename(file),fs.readFileSync('assets/'+file))])))
+ bedroom.samples=Object.fromEntries(await Promise.all(['laurent','sun','smooth','ribbed','dark','light','head-panels','head-channels','walnut','stone'].map(async id=>[id,await add('card-'+id+'.webp',picture('assets/textures/bedroom/card-'+id+'.jpg',{width:264,quality:82}))])))
  const materials=new Map(loadMaterials().map(item=>[item.id,item])),refs={}
  for(const id of new Set(Object.values(loadObjects()).flatMap(object=>object.refs))){
   const item=materials.get(id),sample=samplePath(item)
@@ -42,7 +46,7 @@ export async function buildViewer({standalone=false,out=site}={}){
   return text.replace(mark,()=>value)
  },text)
  const scene=put(read(source+'scene.js'),{
-  '/*FILES*/ {}':JSON.stringify({tile,board,sample,washer,dryer,washerPrint,dryerPrint,toilet,light:lights,realism}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
+  '/*FILES*/ {}':JSON.stringify({tile,board,sample,washer,dryer,washerPrint,dryerPrint,toilet,light:lights,realism,hall,bedroom}),'/*WOOD_OPTIONS*/ []':JSON.stringify(woods),
   '/*OBJECTS*/ {}':JSON.stringify(loadObjects()),'/*REFS*/ {}':JSON.stringify(refs),
   '/*SYSTEMS*/':read(source+'systems.js'),'/*ACTIONS*/':read(source+'actions.js')
  })
@@ -56,6 +60,8 @@ export async function buildViewer({standalone=false,out=site}={}){
  })
  const css=(await esbuild.transform(read(source+'scene.css'),{loader:'css',minify:true})).code
  const views=[...scene.match(/const positions=\{(.*)\}/)[1].matchAll(/'([^']+)':\[/g)].map(match=>match[1])
+ const hallViews=[...read('src/rooms/hallway/hallway.js').matchAll(/^ '(Коридор • [^']+)':\[/gm)].map(match=>match[1])
+ const bedViews=[...read('src/rooms/bedroom/bedroom.js').matchAll(/^ '(Спальня • [^']+)':\[/gm)].map(match=>match[1])
  let script,head='',poster=''
  if(standalone)script='<script type="module">'+outputFiles[0].text.replaceAll('</script','<\\/script')+'</script>'
  else{
@@ -73,7 +79,7 @@ export async function buildViewer({standalone=false,out=site}={}){
  }
  const html=put(read(source+'index.html'),{
   '<link rel="stylesheet" href="scene.css">':'<style>'+css+'</style>'+head,'<!--POSTER-->':poster,
-  '<!--VIEWS-->':views.map(name=>`<button${name==='Умывальник'?' class="on"':''}>${name}</button>`).join(''),'<!--SCENE-->':script
+  '<!--VIEWS-->':views.map(name=>`<button${name==='Умывальник'?' class="on"':''}>${name}</button>`).join(''),'<!--HALL_VIEWS-->':hallViews.map(name=>`<button data-view="${name}">${name.split(' • ')[1]}</button>`).join(''),'<!--BED_VIEWS-->':bedViews.map((name,i)=>`<button data-view="${name}">${i?name.split(' • ')[1]:'Спальня'}</button>`).join(''),'<!--SCENE-->':script
  })
  const target=standalone?out:out+'/bathroom/index.html'
  fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,html)
