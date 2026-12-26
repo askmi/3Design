@@ -288,7 +288,7 @@ void main(){
  })
  await pause()
  as('bed-plant',()=>{
-  const at=[-1.62,.001,3.98],outline=[[0,0],[.13,0],[.17,.30],[.175,.36],[.16,.36],[.15,.32],[0,.32]].map(q=>new T.Vector2(...q));round(new T.LatheGeometry(outline,40),pot,...at,'Кашпо')
+  const at=[-2.34,.001,3.62],outline=[[0,0],[.13,0],[.17,.30],[.175,.36],[.16,.36],[.15,.32],[0,.32]].map(q=>new T.Vector2(...q));round(new T.LatheGeometry(outline,40),pot,...at,'Кашпо')
   const stems=[],leaves=[];for(let k=0;k<11;k++){const a=k*2.4,far=.10+.20*chance(k),high=.55+.55*chance(k+20),end=new V(at[0]+Math.cos(a)*far,.32+high,at[2]+Math.sin(a)*far),path=new T.QuadraticBezierCurve3(new V(at[0]+Math.cos(a)*.03,.3,at[2]+Math.sin(a)*.03),new V(at[0]+Math.cos(a)*far*.4,.32+high*.6,at[2]+Math.sin(a)*far*.4),end);stems.push(new T.TubeGeometry(path,10,.004,5))
    for(let t=.25;t<=1;t+=.055){const p=path.getPoint(t),turn=t*40+k,s=.055+.045*chance(k*9+t*50),g=new T.PlaneGeometry(s*.55,s,2,3),q=g.attributes.position;for(let i=0;i<q.count;i++){const u=q.getY(i)/s+.5;q.setX(i,q.getX(i)*Math.sin(pi*Math.min(u*.92+.05,1))*1.25);q.setZ(i,-.25*s*u*u)}g.translate(0,s/2,0).rotateX(.9+.4*chance(t*77)).rotateY(turn).translate(p.x,p.y,p.z);g.computeVertexNormals();leaves.push(g)}}
   round(mergeGeometries(stems),twig,0,0,0,'Стебли');round(mergeGeometries(leaves),leaf,0,0,0,'Листья')

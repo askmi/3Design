@@ -997,7 +997,7 @@ const softShadow=(outline,wide=8,[u,v]=[0,0])=>new T.Mesh(new T.PlaneGeometry(wi
 }),color:0,transparent:true,depthWrite:false,toneMapped:false}))
 const planShadow=softShadow([[-1.04,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,1.57],[-1.04,1.57]])
 function flatShadow(){
- const o=softShadow([[-5.1,-1.5],[-1.05,-1.5],[-1.05,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,-.79],[2.6,-.79],[2.6,7.78],[-1.18,7.78],[-1.18,4.35],[-3.6,4.35],[-3.6,3.36],[-5.1,3.36]],16,[-1.25,3])
+ const o=softShadow([[-5.1,-1.5],[-1.05,-1.5],[-1.05,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,-.79],[2.6,-.79],[2.6,7.78],[-2.7,7.78],[-2.7,3.36],[-5.1,3.36]],16,[-1.25,3])
  o.rotation.x=-pi/2;o.position.set(-1.25,0,3);o.renderOrder=-5;o.material.opacity=planShadow.material.opacity;return o
 }
 planShadow.rotation.x=-pi/2;planShadow.position.y=-.104;planShadow.renderOrder=-5;planShell.add(planShadow)
@@ -1074,10 +1074,10 @@ const shownLayers=new Set()
 let topView=false,planView=false,dirty=true,pitch,yaw,side=0,rise=0,fov,viewname
 const fovFor=aspect=>whole?flatFov(aspect):Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/aspect)*180/pi))
 // On an upright screen the whole flat fits, on a wide one its height does and the room one came from is nearer to the middle.
-const flatFov=aspect=>2*Math.atan(Math.max(planView?5.7/45:6.3/70,(planView?6.6/45:4.4/70)/aspect))*180/pi
+const flatFov=aspect=>2*Math.atan(Math.max(planView?6.2/45:6.3/70,(planView?6.6/45:4.4/70)/aspect))*180/pi
 function flatAt(room){
  const {centres}=flatShell,near=canWidth()>canHeight()?planView?.4:.15:0
- return new V(...[0,1].map(k=>centres.flat[k]+(centres[room][k]-centres.flat[k])*near).toSpliced(1,0,planView?.9:0))
+ return new V(...[0,1].map(k=>centres.flat[k]+(centres[room][k]-centres.flat[k])*near).toSpliced(1,0,planView?-.1:0))
 }
 // The styles hold the canvas to the screen and it is measured there. innerWidth grows on a phone together with anything wider than the screen, the canvas itself included.
 const canWidth=()=>can.clientWidth,canHeight=()=>can.clientHeight
@@ -1096,11 +1096,14 @@ function view(name){
  comeBack()
  if([boardName,planName,flatPlan,flatTop].includes(name))finish()
  const room=whole?.room??(camera.position.z>3?'bedroom':'hall')
- if(whole){whole=undefined;showWalls();flatShell.leave();for(const m of Object.values(mechanisms))m.apply(m.t,m.target)}
+ if(whole){for(const [id,t] of whole.doors)Object.assign(mechanisms[id],{t,target:t});whole=undefined;showWalls();flatShell.leave();for(const m of Object.values(mechanisms))m.apply(m.t,m.target)}
  if(boardView!==(name===boardName))toggle('wc-cabinet',boardView=name===boardName)
  if(pinned)hideCard()
  viewname=name;const [x,y,z,a,b,c,f,lines]=positions[name]??stills[name]??hallViews[name]??flatViews[name];fov=f;topView=name==='Сверху'||name===flatTop;planView=name===planName||name===flatPlan
- if(name in flatViews)whole={room,at:flatAt(room)}
+ if(name in flatViews){
+  whole={room,at:flatAt(room),doors:flatShell.open.map(id=>[id,mechanisms[id].target])}
+  for(const id of flatShell.open){const m=mechanisms[id];m.t=m.target=1;m.apply(1,1)}
+ }
  planShell.visible=planView&&!whole&&!shownLayers.size;document.body.classList.toggle('plan',planShell.visible||Boolean(whole));planNear=undefined;showWalls();showInsides()
  scene.background=shownLayers.size?systemsBackground:planView||whole?planBackground:roomBackground;camera.near=whole?planView?25:70-flatShell.sight:planView||topView?5:.014;camera.far=whole?90:30
  fillLight();roof.visible=!topView&&!planView;$('#cross').style.display=topView||planView?'none':'grid'

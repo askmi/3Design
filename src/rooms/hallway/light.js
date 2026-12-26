@@ -184,6 +184,8 @@ const received=`
 #endif
 #ifdef HALL_BLACK
  const vec3 cool=vec3(.84,.96,1.07);iblIrradiance*=cool;radiance*=cool*.8;reflectedLight.directSpecular*=cool*.75;
+ // On the balcony black things face the open air, not the light walls of a room.
+ if(hallPos.z>3.02&&hallPos.x<-1.0&&hallPos.x>-3.7){radiance*=.30;iblIrradiance*=.6;}
 #endif
 }`
 function dress(s){

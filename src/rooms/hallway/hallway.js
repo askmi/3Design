@@ -359,8 +359,9 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  // The tile ends in the corner with the west wall. From here on the walls are smooth and painted.
  as('hall-paint',()=>{
   const [a,b]=balcony,[c,e]=bedroom,split=-1
-  // Two sheets, so the plan of the flat takes them away one by one.
-  for(const outline of [[[-3.597,0],[a,0],[a,doorTop],[b,doorTop],[b,0],[split,0],[split,top],[-3.597,top]],[[split,0],[c,0],[c,doorTop],[e,doorTop],[e,0],[closet,0],[closet,top],[split,top]]])mesh(new T.ExtrudeGeometry(new T.Shape(outline.map(q=>new T.Vector2(...q))),{depth:.03,bevelEnabled:false}),paint,0,0,back,'Крашеная стена')
+  // Three sheets, so the plan of the flat takes them away one by one: by the balcony, around the door, behind the wardrobe of the bedroom.
+  const behind=.24
+  for(const outline of [[[-3.597,0],[a,0],[a,doorTop],[b,doorTop],[b,0],[split,0],[split,top],[-3.597,top]],[[split,0],[c,0],[c,doorTop],[e,doorTop],[e,0],[behind,0],[behind,top],[split,top]],[[behind,0],[closet,0],[closet,top],[behind,top]]])mesh(new T.ExtrudeGeometry(new T.Shape(outline.map(q=>new T.Vector2(...q))),{depth:.03,bevelEnabled:false}),paint,0,0,back,'Крашеная стена')
  })
  as('hall-bedroom-wardrobe',()=>{
   const mid=(west+closet)/2,gap=.0015,deep=3.51,z=back
@@ -428,7 +429,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  // --- balcony door, balcony, view ---
  as('hall-balcony-door',()=>{
   const [a,b]=balcony,z=back+.03,w=.045,y1=doorTop
-  for(const x of [a,b])box(x-(x===b?0:.012),x+(x===b?.012:0),0,y1,back+.03,back+.30,paint,'Откос');box(a,b,y1,y1+.012,back+.03,back+.30,paint)
+  for(const x of [a,b])box(x-(x===b?0:.012),x+(x===b?.012:0),0,y1,back+.03,back+.129,paint,'Откос');box(a,b,y1,y1+.012,back+.03,back+.129,paint)
   for(const [x0,x1,y0,y] of [[a,a+w,0,y1],[b-w,b,0,y1],[a+w,b-w,y1-w,y1]])box(x0,x1,y0,y,z,z+.07,frame,'Рама балконной двери')
   const s=.068,l=a+w+.003,r=b-w-.003
   const door=hinge(b-w,z,()=>{
@@ -439,11 +440,40 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   })
   mechanism('hall-balcony-door',t=>{door.rotation.y=1.45*t},1.4);leaves['hall-balcony-door']={o:door,at:[b,z],to:[-.76,0]}
  })
+ // The balcony of the owner: along the whole bedroom, 1500 mm wide (measured from the line on the picture, not on the drawing). Clear glass in thick black
+ // profile, grey tiles, a front of black aluminium composite sheets, a black ceiling.
  as('hall-balcony',()=>{
-  const x0=-3.6,x1=-1.17,z1=4.35
-  box(...balcony,-.05,0,sash+.0018,back+.10,white,'Пол балкона');box(x0,x1,-.05,0,back+.10,z1,white,'Пол балкона');box(balcony[0]+.0025,balcony[1]-.0025,-.04,-.003,sash-.002,sash+.003,floorJoint,'Шов у балкона');box(x0,x1,-.05,.14,z1-.10,z1,white,'Бортик');box(x1-.012,x1,-.05,3,back+.30,z1,white,'Стена дома');box(x0-.012,balcony[0]-.012,-.05,3,back+.29,back+.30,white)
-  const bars=[];for(let x=x0+.05;x<x1;x+=.115)bars.push(new T.BoxGeometry(.012,.86,.012).translate(x,.65,z1-.05))
-  bars.push(new T.BoxGeometry(x1-x0-.014,.028,.045).translate((x0+x1)/2-.007,1.09,z1-.05),new T.BoxGeometry(x1-x0-.014,.022,.03).translate((x0+x1)/2-.007,.22,z1-.05));mesh(mergeGeometries(bars),frame,0,0,0,'Перила')
+  const wall=-1.182,near=back+.30,edge=-2.70,end=7.78,sheet=.025,slab=-.10,roof=2.70,door=[3.5755,4.4155]
+  const composite=material('Чёрный алюкобонд',0x060607,.36,.1),shade=material('Чёрный руст',0x040404,.9),ceiling=material('Чёрный потолок балкона',0x050505,.9),profile=material('Чёрный профиль перил',0x040405,.42,.1)
+  const stone=material('Серая плитка балкона',0xffffff,.72,0,{vertexColors:true}),grout=material('Шов плитки балкона',0x232424,.95)
+  const rail=inHall(new T.MeshStandardMaterial({color:0xdfe9e6,transparent:true,opacity:.13,roughness:.04,name:'Стекло перил',depthWrite:false}))
+  // Tiles 600 × 600 with 3 mm joints, whole ones start at the bedroom.
+  const list=[],tile=(x0,x1,z0,z1,k)=>{if(x1-x0<.004||z1-z0<.004)return;const o=new T.BoxGeometry(x1-x0,.010,z1-z0).translate((x0+x1)/2,-.005,(z0+z1)/2),tone=.098+.010*(Math.abs(Math.sin(k*12.9898+4.1)*43758.5453)%1);o.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:72},(_,i)=>tone*[1,1.005,1.01][i%3]),3));list.push(o)}
+  const x1=wall-sheet-.002,z0=near+sheet+.002,x0=edge+.058,z1=end-.058
+  for(let i=0;x1-i*.6>x0;i++)for(let j=0;z0+j*.6<z1;j++)tile(Math.max(x0,x1-(i+1)*.6+.003),x1-i*.6,z0+j*.6,Math.min(z1,z0+(j+1)*.6-.003),i*17+j)
+  // The step of the door of the living room.
+  tile(balcony[0]+.001,balcony[1]-.001,sash+.0018,near+sheet-.001,91)
+  mesh(mergeGeometries(list),stone,0,0,0,'Плитка балкона');box(x0+.003,x1-.003,slab+.003,-.004,z0+.003,z1-.003,grout,'Пол балкона');box(balcony[0]+.004,balcony[1]-.004,-.05,-.004,sash+.005,near+sheet-.004,grout,'Пол балкона')
+  box(balcony[0]+.0025,balcony[1]-.0025,-.04,-.003,sash-.002,sash+.003,floorJoint,'Шов у балкона')
+  // The front: sheets with open joints of 8 mm in one line with the doors. Every wall is a piece of its own, the plan of the flat takes them away.
+  const front=(side,at,out,us,holes)=>{
+   const faces=[],rows=[slab,1.14,doorTop,roof],put=([a,b,c,e],n,f)=>{const s=[b-a,e-c,f-n],m=[(a+b)/2,(c+e)/2,at+out*(n+f)/2];return side==='x'?new T.BoxGeometry(...s).translate(...m):new T.BoxGeometry(s[2],s[1],s[0]).translate(m[2],m[1],m[0])}
+   let under=[[us[0]+.004,us.at(-1)-.004,slab+.004,roof-.001]];for(const [a,b,c,e] of holes)under=without(under,[a-.004,b+.004,c,e+.004])
+   for(let i=0;i<us.length-1;i++)for(let j=0;j<3;j++){let r=[[us[i]+(i?.004:0),us[i+1]-(i<us.length-2?.004:0),rows[j]+(j?.004:0),rows[j+1]-(j<2?.004:0)]];for(const [a,b,c,e] of holes)r=without(r,[a,b,c,e]);for(const q of r)faces.push(put(q,.012,sheet))}
+   mesh(mergeGeometries(faces),composite,0,0,0,'Алюкобонд');mesh(mergeGeometries(under.map(q=>put(q,.0005,.012))),shade,0,0,0,'Алюкобонд • руст')
+  }
+  front('x',near,1,[-3.618,-2.826,balcony[0],wall-sheet],[[...balcony,-1,doorTop]])
+  front('z',wall,-1,[near+sheet,...door,5.25,6.09,6.93,end],[[...door,-1,doorTop]])
+  // Black reveals of both doors.
+  for(const [a,b] of [[balcony[0]-.012,balcony[0]],[balcony[1],balcony[1]+.012]])box(a,b,0,doorTop,near-.17,near+(a<-2?sheet:0),composite,'Откос балкона');box(balcony[0],balcony[1],doorTop,doorTop+.012,near-.17,near+sheet,composite,'Откос балкона')
+  box(edge,wall-sheet,roof,roof+.02,near+sheet,end,ceiling,'Потолок балкона')
+  // The railing: posts at the ends and in the corner, a bottom and a top rail 60 mm thick, whole sheets of glass between them.
+  const w=.056,high=1.10,bars=[],bar=(a,b,c,d,e,f)=>bars.push(new T.BoxGeometry(b-a,d-c,f-e).translate((a+b)/2,(c+d)/2,(e+f)/2)),mid=edge+w/2,far=end-w/2,start=near+sheet,stop=wall-sheet
+  for(const [a,b] of [[slab,.075],[high-.060,high]]){bar(edge,edge+w,a,b,start,end);bar(edge+w,stop,a,b,end-w,end)}
+  bar(edge,edge+w,.075,high-.060,start,start+w);bar(edge,edge+w,.075,high-.060,end-w,end);bar(stop-w,stop,.075,high-.060,end-w,end)
+  mesh(mergeGeometries(bars),profile,0,0,0,'Перила')
+  const l0=start+w,l1=end-w,n=3;for(let i=0;i<n;i++)box(mid-.006,mid+.006,.075,high-.060,l0+(l1-l0)*i/n+(i?.005:0),l0+(l1-l0)*(i+1)/n-(i<n-1?.005:0),rail,'Стекло перил')
+  box(edge+w,stop-w,.075,high-.060,far-.006,far+.006,rail,'Стекло перил')
   backdrop(-2.5,17,pi,.06)
  })
 
@@ -484,9 +514,9 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  Object.assign(actions,{'hall-entry-door':open('hall-entry-door'),'hall-entry-lock':open('hall-entry-door'),'hall-bedroom-door':open('hall-bedroom-door'),'hall-balcony-door':open('hall-balcony-door'),'hall-wardrobe':o=>toggle(o.userData.open??'hall-wardrobe'),'hall-bedroom-wardrobe':open('hall-bedroom-wardrobe')})
 
  // --- where one can walk: open areas [x0, x1, z0, z1] for the eye, doorways count when their door is open ---
- const isOpen=id=>mechanisms[id].t>.85,free=[
+ const isOpen=id=>mechanisms[id]?.t>.85,free=[
   [1.20,2.25,-.54,2.77],[-1.4,2.25,2.07,2.77],[-4.85,-1.18,-1.25,2.77],
-  [.68,1.32,.24,.66,'door'],[-.60,-.09,2.6,3.32,'hall-bedroom-door'],...asleep.walk,[-1.90,-1.32,2.6,3.45,'hall-balcony-door'],[-3.4,-1.32,3.3,4.1]
+  [.68,1.32,.24,.66,'door'],[-.60,-.09,2.6,3.32,'hall-bedroom-door'],...asleep.walk,[-1.90,-1.32,2.6,3.45,'hall-balcony-door'],[-2.42,-1.42,3.42,7.5],[-1.50,-.55,3.84,4.16,'bed-balcony-door']
  ]
  leaves.door={o:bathDoor,at:[1.073,.10],to:[.70,0],bath:true}
  const stands=({x,z},[a,b,c,e])=>x>=a&&x<=b&&z>=c&&z<=e,inRoom=p=>inBathroom(p)&&p.x<=.79||free.some(area=>!area[4]&&stands(p,area))

@@ -39,11 +39,9 @@ export function buildBedroom(given){
  })
  as('bed-window',()=>{windows('x',z1,x0,west,3);box(x0+.031,west-.031,.061,top-.071,z1-.004,z1+.004,materials.pane,'Стекло окна');box(x0,west,top-.0005,top+.0004,z1-.0295,z1+.0295,materials.frame)})
  backdrop(1,21,Math.PI,-.12)
- // The balcony runs along this room too: its wall gets the opening of the balcony door.
- const plain=root.children.find(o=>o.name==='Стена дома');if(plain)plain.visible=false
+ // The balcony runs along this room too: the black front stands in hallway.js, here are the reveals of the door.
  as('hall-balcony',()=>{
-  const {white}=materials,a=-1.182,b=-1.17
-  box(a,b,-.05,3,3.197,3.575,white,'Стена дома');box(a,b,doorTop,3,3.575,4.415,white,'Стена дома')
+  const white=root.children.find(o=>o.name==='Алюкобонд').material,b=-1.182
   for(const [p,q] of [[3.560,3.5755],[4.4155,4.43]])box(b,x0-.0005,0,doorTop,p,q,white,'Откос');box(b,x0-.0005,doorTop,doorTop+.015,3.5755,4.4155,white,'Откос');box(b,x0,-.03,-.0005,3.5755,4.4155,white,'Порог балкона')
  })
  // --- maps in metres ---

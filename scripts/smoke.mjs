@@ -810,10 +810,13 @@ async function bedroom(){
  // The whole flat as a model: from both rooms, turned, clicked, and back to walking.
  const seen=()=>p.evaluate(()=>{let n=0;window.hallwayRoot().traverseVisible(()=>n++);return n}),picture=()=>p.locator('canvas').first().screenshot()
  for(const from of ['Коридор • Коридор','Спальня • Кровать']){
-  const go=name=>menu.locator(`[data-view="${name}"]`).click();await go(from);await p.evaluate(()=>window.settle());const before=await seen()
+  const go=name=>menu.locator(`[data-view="${name}"]`).click();await go(from);await p.evaluate(()=>window.settle());const before=await seen(),opened=await p.evaluate(()=>window.sceneState().open)
   for(const name of ['Квартира • 3D-план','Квартира • Сверху']){
    await go(name);await p.evaluate(()=>window.settle());assert.equal(await menu.locator('.on').getAttribute('data-view'),name)
    assert.match(await p.locator('header').innerText(),/КВАРТИРА/i);assert.equal(await p.locator('#cross').isVisible(),false,'Стрелки ходьбы на плане')
+   // The double wardrobe shows both halves with their things, whichever room one comes from.
+   if(name.endsWith('3D-план')){const ids=await p.evaluate(()=>{const s=new Set();for(let y=60;y<innerHeight-60;y+=4)for(let x=10;x<innerWidth-10;x+=4)s.add(window.partAt(x,y));return [...s]});for(const id of ['bed-wardrobe','hall-bedroom-wardrobe'])assert.ok(ids.includes(id),`${name} из «${from}»: не видно ${id}`)
+    const things=await p.evaluate(()=>{const s=new Set();window.hallwayRoot().traverseVisible(o=>s.add(o.name));return [...s]});for(const thing of ['Одежда','Одежда коридора'])assert.ok(things.includes(thing),`${name} из «${from}»: в шкафу нет вещей: ${thing}`);assert.ok(!things.includes('Дымчатое стекло'),'На плане вещи закрыты тёмным стеклом')}
    const {width,height}=p.viewportSize(),first=await picture();await p.mouse.move(width/2,height/2);await p.mouse.down();await p.mouse.move(width/2+90,height/2+30,{steps:4});await p.mouse.up();await p.waitForTimeout(150)
    assert.ok(!first.equals(await picture()),name+': перетаскивание не меняет кадр');await go(name);await p.evaluate(()=>window.settle())
    // A click on the wardrobe that is seen from here opens it, the next one closes it.
@@ -822,7 +825,7 @@ async function bedroom(){
    assert.ok((await p.evaluate(()=>window.sceneState().open)).some(o=>o.startsWith(id)),`${name}: нажатие не открыло ${id}`)
    await p.evaluate(id=>{if(window.sceneState().open.includes(id))window.act(id);window.settle()},id)
   }
-  await go(from);await p.evaluate(()=>window.settle());assert.equal(await seen(),before,'После плана в комнате пропали или остались лишние предметы')
+  await go(from);await p.evaluate(()=>window.settle());assert.equal(await seen(),before,'После плана в комнате пропали или остались лишние предметы');assert.deepEqual(await p.evaluate(()=>window.sceneState().open),opened,'План оставил створки открытыми')
   assert.equal(await p.locator('#cross').isVisible(),true)
   const start=await p.evaluate(()=>window.stand());await p.keyboard.down('w');await p.waitForTimeout(500);await p.keyboard.up('w');const end=await p.evaluate(()=>window.stand());assert.ok(Math.hypot(end[0]-start[0],end[2]-start[2])>.08,'После плана не пойти из '+from)
  }
@@ -830,6 +833,9 @@ async function bedroom(){
  let at=await walk([-.90,1.5,7.05],[2,1.5,4.5]);assert.ok(at[0]>-.6,'Застряли у стены: '+at)
  at=await walk([-.3,1.5,5.2],[-.3,1.5,9]);assert.ok(at[2]>6.4&&at[2]<7.1,'Не дошли до окна: '+at)
  at=await walk([-.3,1.5,5],[3,1.5,5]);assert.ok(at[0]<.3,'Прошли сквозь кровать: '+at)
+ // The balcony runs along the whole bedroom, its railing holds.
+ at=await walk([-1.9,1.5,5.4],[-1.9,1.5,9]);assert.ok(at[2]>7&&at[2]<7.6,'Балкон не идёт вдоль всей спальни: '+at)
+ at=await walk([-1.9,1.5,6],[-5,1.5,6]);assert.ok(at[0]>-2.6,'Прошли сквозь перила: '+at)
  at=await walk([1,1.5,3.9],[1,1.5,0]);assert.ok(at[2]>3.65,'Прошли сквозь шкаф: '+at)
  await p.close()
  const small=await room(412,740,{deviceScaleFactor:2,isMobile:true,hasTouch:true});await small.waitForFunction(()=>window.hallReady)
