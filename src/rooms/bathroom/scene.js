@@ -924,9 +924,12 @@ function cutOpening(s){
 // Cutaway 3D plan: the two walls next to the camera are cut low, the other two stay full height.
 // The real hallway takes the place of the stub: src/rooms/hallway/. It loads after the first frame, a click on its button waits for it.
 let hallway,hallwayComing,hallViews={}
+// The whole flat as a 3D plan and from above, see flat.js: {room: where one came from, at: the middle of the frame}. The flat uses the camera of the plan of the bathroom.
+let whole,flatShell
+const flatPlan='Квартира • 3D-план',flatTop='Квартира • Сверху',flatViews={[flatPlan]:[0,0,0,0,0,0,14],[flatTop]:[0,70,-.4,0,0,-.401,8]}
 const hallSystems=$('#hall-systems')
 const away=[] // groups of the bathroom hidden while one stands in the hallway behind the closed door
-const inHallway=()=>Boolean(hallway)&&!hallway.inBathroom(camera.position)&&!planView&&!topView
+const inHallway=()=>Boolean(hallway)&&(Boolean(whole)||!hallway.inBathroom(camera.position)&&!planView&&!topView)
 // Pictures go to the graphics card one per pause, otherwise the first look at a room stands still while all of them go at once.
 async function upload(root){
  const all=new Set();root.traverse(o=>{for(const m of [o.material].flat())if(m)for(const value of [...Object.values(m),...Object.values(m.uniforms??{}).map(u=>u?.value)])if(value?.isTexture&&!value.isRenderTargetTexture&&value.image)all.add(value)})
@@ -941,14 +944,15 @@ const openBedroom=()=>bedroomComing??=(async()=>{
  // Mirrors draw with their own variant of every shader: both are ready before the room is seen.
  const small=new T.WebGLRenderTarget(4,4),now=R.getRenderTarget();R.setRenderTarget(small);const reflected=R.compileAsync(hallway.root,camera,scene);R.setRenderTarget(now);await reflected;small.dispose()
  await R.compileAsync(hallway.root,camera,scene);await upload(hallway.root)
- built.show();bedroom=built;dirty=true;loadPhotos();window.bedroomReady=true
+ built.show();bedroom=built;dirty=true;if(whole)cutWalls(planNear);loadPhotos();window.bedroomReady=true
 })().catch(error=>{bedroomComing=undefined;throw error})
 const openHallway=()=>hallwayComing??=(async()=>{
- const [{buildHallway,views},{setup,views:bedViews}]=await Promise.all([import('./src/rooms/hallway/hallway.js'),import('./src/rooms/bedroom/bedroom.js')])
- setup({files:files.bedroom,texture,parts,changed:()=>{dirty=true},card:id=>{pointer??=[innerWidth/2,innerHeight/2];if(closed!==id)pinCard(id)}})
+ const [{buildHallway,views},{setup,views:bedViews},plan]=await Promise.all([import('./src/rooms/hallway/hallway.js'),import('./src/rooms/bedroom/bedroom.js'),import('./src/rooms/bathroom/flat.js')])
+ setup({files:files.bedroom,texture,parts,changed:()=>{dirty=true;if(whole)cutWalls(planNear)},card:id=>{pointer??=[innerWidth/2,innerHeight/2];if(closed!==id)pinCard(id)}})
  const built=await buildHallway({renderer:R,scene,files:{...files.hall,clothes:files.bedroom.clothes},texture,parts,mechanism,mechanisms,actions,toggle,bathDoor:doorLevers[0].parent,wood:doorNoce,bathroomMirror:mirror})
  allParts.push(...[...parts.keys()].slice(allParts.length));hallViews={...views,...bedViews};woods.push(built.oak);originalNames.push(built.oak.name);applyWood(selectedWood,selectedMap)
  built.update(false,lampLevel.value);built.root.updateMatrixWorld(true);await R.compileAsync(built.root,camera,scene);await upload(built.root)
+ flatShell={...plan,...plan.buildFlat({root:built.root,parts,outside:planOutside,cap:planCut,shadow:flatShadow()})};scene.add(flatShell.group)
  hallway=built;hall.visible=false;watchHallway();dirty=true;window.hallReady=true
 })().catch(error=>{hallwayComing=undefined;throw error})
 function comeBack(){for(const o of away.splice(0))o.visible=true}
@@ -956,16 +960,17 @@ function watchHallway(){
  if(!hallway)return
  const here=inHallway(),open=mechanisms.door.t>0
  if(here&&!bedroomComing)openBedroom().catch(error=>console.error(error))
- hallway.update(!planView&&!topView&&!shownLayers.size&&(here||open),lampLevel.value)
- if(!here||open)comeBack()
+ hallway.update(Boolean(whole)||!planView&&!topView&&!shownLayers.size&&(here||open),lampLevel.value,whole?.10*lampLevel.value+.012:0)
+ if(whole){flatShell.inside();for(const mesh of planHidden)mesh.visible=false}
+ if(!here||open||whole)comeBack()
  else if(!away.length)for(const o of model.children)if(o.visible&&o!==doorGroup){o.visible=false;away.push(o)}
  if(document.body.classList.contains('hallway')!==here){
   if(!here&&hallSystems.matches(':popover-open'))hallSystems.hidePopover()
   document.body.classList.toggle('hallway',here)
   $('#views').hidden=here;$('#hall-views').hidden=!here;$('#other-room').textContent=here?'← Ванная':'Коридор →'
  }
- const [place,finish]=!here?['ВАННАЯ','Erding Pearl']:camera.position.z>3?['СПАЛЬНЯ','Bergen Maple']:['КОРИДОР','Loom Natural'],title=$('header b')
- if(title.textContent!==finish){$('header small').firstChild.data=place+' \u00a0 / \u00a0 3D';title.textContent=finish}
+ const [place,finish]=whole?['КВАРТИРА','Bergen Maple']:!here?['ВАННАЯ','Erding Pearl']:camera.position.z>3?['СПАЛЬНЯ','Bergen Maple']:['КОРИДОР','Loom Natural'],title=$('header b')
+ if(title.textContent!==finish||!$('header small').firstChild.data.startsWith(place)){$('header small').firstChild.data=place+' \u00a0 / \u00a0 3D';title.textContent=finish}
 }
 const planName='3D-план',planTarget=new V(0,.74,-.12)
 // The plan stands like a model on a seamless backdrop: light by day, dark in the evening.
@@ -982,18 +987,23 @@ const fillLight=()=>roomLight.studio(...planView||topView?planStudio:[])
 const planSides={W:[],N:[],E:[],S:[]},planFull=2.72,planHidden=[]
 const planShell=new T.Group();planShell.visible=false;scene.add(planShell)
 // The soft shadow under the slab follows the outline of the room.
-const planShadow=new T.Mesh(new T.PlaneGeometry(8,8),new T.MeshBasicMaterial({map:painted(1024,1024,(x,n)=>{
- const at=([a,b])=>[n/2+a*n/8-2*n,n/2+b*n/8];x.shadowOffsetX=2*n
+const softShadow=(outline,wide=8,[u,v]=[0,0])=>new T.Mesh(new T.PlaneGeometry(wide,wide),new T.MeshBasicMaterial({map:painted(1024,1024,(x,n)=>{
+ const at=([a,b])=>[n/2+(a-u)*n/wide-2*n,n/2+(b-v)*n/wide];x.shadowOffsetX=2*n
  for(const [blur,alpha] of [[140,.55],[52,.5],[16,.55]]){
   x.shadowBlur=blur;x.shadowColor=`rgba(0,0,0,${alpha})`;x.beginPath()
-  for(const p of [[-1.04,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,1.57],[-1.04,1.57]])x.lineTo(...at(p))
+  for(const p of outline)x.lineTo(...at(p))
   x.fill()
  }
 }),color:0,transparent:true,depthWrite:false,toneMapped:false}))
+const planShadow=softShadow([[-1.04,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,1.57],[-1.04,1.57]])
+function flatShadow(){
+ const o=softShadow([[-5.1,-1.5],[-1.05,-1.5],[-1.05,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,-.79],[2.6,-.79],[2.6,7.78],[-1.18,7.78],[-1.18,4.35],[-3.6,4.35],[-3.6,3.36],[-5.1,3.36]],16,[-1.25,3])
+ o.rotation.x=-pi/2;o.position.set(-1.25,0,3);o.renderOrder=-5;o.material.opacity=planShadow.material.opacity;return o
+}
 planShadow.rotation.x=-pi/2;planShadow.position.y=-.104;planShadow.renderOrder=-5;planShell.add(planShadow)
 function setPlanLook(name){
  const look=planLooks[name]
- planBackground=look.background;planStudio=look.studio;planCut.color.set(look.cut);planOutside.color.set(look.outside);planShadow.material.opacity=look.shadow
+ planBackground=look.background;planStudio=look.studio;planCut.color.set(look.cut);planOutside.color.set(look.outside);planShadow.material.opacity=look.shadow;flatShell?.group.traverse(o=>{if(o.renderOrder===-5)o.material.opacity=look.shadow})
 }
 {
  planOutside.onBeforeCompile=cutOpening
@@ -1040,18 +1050,19 @@ function sideOf(mesh){
  if(c.z<-1.35&&c.x>-.86||c.z<-.6&&c.x>.88)return 'S'
  return c.z>1.27?'N':c.x<-.74?'W':c.x>.88?'E':c.z<-.5?'S':undefined
 }
-function showWalls(){for(const mesh of planHidden.splice(0))mesh.visible=true}
+function showWalls(){for(const mesh of planHidden.splice(0))mesh.visible=true;flatShell?.show()}
 let planAngle,planTilt,planNear
 function cutWalls(near){
  planNear=near
  showWalls();model.updateMatrixWorld(true)
- if(shownLayers.size)return tintFrame(near)
+ if(whole)near=flatShell.cut(whole.room,...planView?[Math.sin(planAngle),Math.cos(planAngle)]:[])
+ else if(shownLayers.size)return tintFrame(near)
  model.traverse(mesh=>{if(mesh.isMesh&&mesh.visible&&near.includes(planSide(mesh))){mesh.visible=false;planHidden.push(mesh)}})
- for(const side in planSides)for(const [mesh,tall] of planSides[side])mesh.visible=tall!==near.includes(side)
+ if(!whole)for(const side in planSides)for(const [mesh,tall] of planSides[side])mesh.visible=tall!==near.includes(side)
 }
 function placePlanCamera(){
  const flat=Math.cos(planTilt),x=Math.sin(planAngle),z=Math.cos(planAngle)
- camera.position.set(x*flat,Math.sin(planTilt),z*flat).multiplyScalar(12).add(planTarget);camera.lookAt(planTarget)
+ camera.position.set(x*flat,Math.sin(planTilt),z*flat).multiplyScalar(whole?45:12).add(whole?.at??planTarget);camera.lookAt(whole?.at??planTarget)
  const near=(x>0?'E':'W')+(z>0?'N':'S')
  if(near!==planNear)cutWalls(near)
  dirty=true
@@ -1061,7 +1072,13 @@ let boardView=false
 const shownLayers=new Set()
 // yaw and pitch: where the middle of the frame looks. side and rise: how far the frame has slid on top of the usual, see positions.
 let topView=false,planView=false,dirty=true,pitch,yaw,side=0,rise=0,fov,viewname
-const fovFor=aspect=>Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/aspect)*180/pi))
+const fovFor=aspect=>whole?flatFov(aspect):Math.min(108,Math.max(fov,2*Math.atan((planView?.19:topView?.06:.56)/aspect)*180/pi))
+// On an upright screen the whole flat fits, on a wide one its height does and the room one came from is nearer to the middle.
+const flatFov=aspect=>2*Math.atan(Math.max(planView?5.7/45:6.3/70,(planView?6.6/45:4.4/70)/aspect))*180/pi
+function flatAt(room){
+ const {centres}=flatShell,near=canWidth()>canHeight()?planView?.4:.15:0
+ return new V(...[0,1].map(k=>centres.flat[k]+(centres[room][k]-centres.flat[k])*near).toSpliced(1,0,planView?.9:0))
+}
 // The styles hold the canvas to the screen and it is measured there. innerWidth grows on a phone together with anything wider than the screen, the canvas itself included.
 const canWidth=()=>can.clientWidth,canHeight=()=>can.clientHeight
 function resize(){R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(canWidth(),canHeight(),false);camera.aspect=canWidth()/canHeight();camera.fov=fovFor(camera.aspect);aim()}
@@ -1077,16 +1094,20 @@ function aim(){
 function view(name){
  if(realism?.view(name)){viewname=name;return}
  comeBack()
- if([boardName,planName].includes(name))finish()
+ if([boardName,planName,flatPlan,flatTop].includes(name))finish()
+ const room=whole?.room??(camera.position.z>3?'bedroom':'hall')
+ if(whole){whole=undefined;showWalls();flatShell.leave();for(const m of Object.values(mechanisms))m.apply(m.t,m.target)}
  if(boardView!==(name===boardName))toggle('wc-cabinet',boardView=name===boardName)
  if(pinned)hideCard()
- viewname=name;const [x,y,z,a,b,c,f,lines]=positions[name]??stills[name]??hallViews[name];fov=f;topView=name==='Сверху';planView=name===planName
- planShell.visible=planView&&!shownLayers.size;document.body.classList.toggle('plan',planShell.visible);planNear=undefined;showWalls();showInsides()
- scene.background=shownLayers.size?systemsBackground:planView?planBackground:roomBackground;camera.near=planView||topView?5:.014
+ viewname=name;const [x,y,z,a,b,c,f,lines]=positions[name]??stills[name]??hallViews[name]??flatViews[name];fov=f;topView=name==='Сверху'||name===flatTop;planView=name===planName||name===flatPlan
+ if(name in flatViews)whole={room,at:flatAt(room)}
+ planShell.visible=planView&&!whole&&!shownLayers.size;document.body.classList.toggle('plan',planShell.visible||Boolean(whole));planNear=undefined;showWalls();showInsides()
+ scene.background=shownLayers.size?systemsBackground:planView||whole?planBackground:roomBackground;camera.near=whole?planView?25:70-flatShell.sight:planView||topView?5:.014;camera.far=whole?90:30
  fillLight();roof.visible=!topView&&!planView;$('#cross').style.display=topView||planView?'none':'grid'
  camera.position.set(x,y,z);camera.rotation.order='YXZ';camera.lookAt(a,b,c);if(topView)camera.rotateZ(pi);pitch=camera.rotation.x;yaw=camera.rotation.y
+ if(whole&&topView){camera.position.x+=whole.at.x;camera.position.z+=whole.at.z;cutWalls()}
  side=lines==='square'?yaw-Math.round(yaw/pi*2)*pi/2:0;rise=lines?pitch-upright(pitch):0
- if(planView){planAngle=-pi/4;planTilt=.72;placePlanCamera()}else tintFrame()
+ if(planView){planAngle=-pi/4;planTilt=whole?.92:.72;placePlanCamera()}else if(!whole)tintFrame()
  hall.visible=mechanisms.door.t>0&&!planView&&!hallway;watchHallway()
  document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',(o.dataset.view??o.textContent)===name));resize()
 }
@@ -1209,6 +1230,8 @@ const shown=object=>{for(;object;object=object.parent)if(!object.visible)return 
 function hitAt([x,y]){
  camera.updateMatrixWorld()
  raycaster.setFromCamera(new T.Vector2(x/canWidth()*2-1,1-y/canHeight()*2),camera)
+ // From above the ceiling is cut away.
+ raycaster.near=whole?camera.near:0
  // The X-ray shows through ghosts, so solid things win over them.
  const hits=raycaster.intersectObjects(allParts.filter(shown),false)
  return (hits.find(({object})=>!object.userData.ghost)??hits[0])?.object
@@ -1359,13 +1382,18 @@ can.onpointermove=e=>{pointer=[e.clientX,e.clientY];setInspecting(e.metaKey||e.c
  pressed=null
  let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY]
  if(planView){planAngle-=dx*.007;planTilt=T.MathUtils.clamp(planTilt+dy*.005,.45,1.35);placePlanCamera()}
+ else if(whole){
+  // The floor follows the finger.
+  const step=2*70*Math.tan(camera.fov*pi/360)/canHeight(),[a,b,c,e]=flatShell.limits
+  camera.position.x=T.MathUtils.clamp(camera.position.x+dx*step,a,b);camera.position.z=T.MathUtils.clamp(camera.position.z+dy*step,c,e)
+ }
  else if(topView){camera.position.x+=dx*.003;camera.position.z+=dy*.003}
  // A camera turned by hand comes back to its own axis.
  else{const back=Math.exp(-.016*Math.hypot(dx,dy));side*=back;rise*=back;yaw-=dx*.004;pitch=T.MathUtils.clamp(pitch-dy*.004,-1.52,1.52);aim()}
  dirty=true}
-function zoom(angle){camera.fov=T.MathUtils.clamp(angle,topView?4:planView?7:25,planView?60:110);aim()}
+function zoom(angle){camera.fov=whole?T.MathUtils.clamp(angle,1.5,28):T.MathUtils.clamp(angle,topView?4:planView?7:25,planView?60:110);aim()}
 // A pinch on a trackpad comes as a wheel with Control and tiny steps.
-can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();zoom(e.ctrlKey?camera.fov*Math.exp(e.deltaY*.01):camera.fov+e.deltaY*(topView?.005:planView?.015:.035))}
+can.onwheel=e=>{if(e.ctrlKey)e.preventDefault();zoom(e.ctrlKey?camera.fov*Math.exp(e.deltaY*.01):camera.fov+e.deltaY*(whole?.0012*camera.fov:topView?.005:planView?.015:.035))}
 addEventListener('resize',resize)
 const code=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'})[e.code]||e.code.slice(3).toLowerCase()
 onkeydown=e=>{

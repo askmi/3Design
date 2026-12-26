@@ -1,55 +1,50 @@
-// The third section of the wardrobe by the bathroom: a glass door in a black profile, power supplies on top, glass shelves, a rack of triangles below.
-// It has no cooling. Bottles lie in pyramids with the neck to the viewer, their places come from rack.js. Sizes: docs/rooms/entryway-hallway.md.
+// The third section of the wardrobe by the bathroom: a glass door in a black profile, power supplies on top, glass shelves, a plait of slanted boards, a drawer.
+// It has no cooling. Boards and bottles take their places from rack.js: every bottle lies along its board, the label to the viewer. Sizes: docs/rooms/entryway-hallway.md.
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {cellar as plan,inCellar} from './light.js'
-import {rack,bottles} from './rack.js'
+import {inCellar} from './light.js'
+import {rack,boards,bottles,shapes,kinds} from './rack.js'
 const pi=Math.PI,V=T.Vector3
-// Outlines of the bottles in metres from the foot up: [radius, height]. Real sizes: Bordeaux 300 × 76, Burgundy 300 × 82, champagne 320 × 89.
-const shapes={
- bordeaux:{r:.0375,tall:.300,cap:.236,label:[.052,.142],line:[[.030,0],[.036,.002],[.0375,.008],[.0375,.188],[.0365,.200],[.031,.212],[.022,.223],[.0163,.233],[.0145,.245],[.0140,.288],[.0140,.2895],[.0152,.2905],[.0152,.2985],[.0140,.300],[.0100,.300]]},
- burgundy:{r:.041,tall:.300,cap:.238,label:[.045,.122],line:[[.032,0],[.039,.002],[.041,.008],[.041,.128],[.0400,.145],[.0360,.166],[.0295,.189],[.0225,.211],[.0172,.232],[.0148,.250],[.0143,.288],[.0143,.2895],[.0155,.2905],[.0155,.2985],[.0142,.300],[.0100,.300]]}
-}
-// kind: shape, colour of the glass, how much it hides, the wine, the capsule, the label.
+// kind: colour of the glass, how much it hides, the wine, the capsule, the label.
 const wines={
- red:{shape:'bordeaux',glass:0x0d1a0b,hide:.80,wine:0x2a0408,cap:0x5e1019,label:0},
- dark:{shape:'bordeaux',glass:0x0d1a0b,hide:.80,wine:0x2a0408,cap:0x17171a,label:0},
- gold:{shape:'bordeaux',glass:0x0e1f10,hide:.80,wine:0x8f7c3a,cap:0xb08d4c,label:3},
- noir:{shape:'burgundy',glass:0x1b1206,hide:.80,wine:0x3d060a,cap:0x17171a,label:1},
- cream:{shape:'burgundy',glass:0x2c3310,hide:.34,wine:0x8f7426,cap:0xd8c9a6,label:2}
+ rosso:{glass:0x0d1a0b,hide:.80,wine:0x2a0408,cap:0x3f0a10,label:0},
+ crimson:{glass:0x0d1a0b,hide:.80,wine:0x2a0408,cap:0x4a0b12,label:4},
+ noir:{glass:0x1b1206,hide:.80,wine:0x3d060a,cap:0x17171a,label:1},
+ blanc:{glass:0x4c5118,hide:.36,wine:0x86702c,cap:0xd8c9a6,label:2},
+ bordo:{glass:0x0d1a0b,hide:.80,wine:0x2a0408,cap:0xb8a583,label:5},
+ gold:{glass:0x10160c,hide:.82,wine:0x2a1c08,cap:0xb08d4c,label:3}
 }
 
 export function buildWine({mesh,box,as,inside,hinge,grain,material,materials,g:root,west,face,h,gap,x0,x1,gripTop,changed}){
- const {oak,metal,seam,tape,steel,clay,brass}=materials,{left:L,right:R,base,middle,ceiling,front,rear}=plan,back=1.602,near=1.900,wall=.010,board=.016,group=new T.Group()
- const instanced=[],dark=material('Тёмная задняя стенка',0x3a3129,.62),black=material('Чёрный профиль витрины',0x0e0e0f,.42,.2)
+ const {oak,seam,tape,steel,clay,brass}=materials,{left:L,right:R,base,top,ceiling,near,board}=rack,back=1.602,wall=.010
+ const instanced=[],black=material('Чёрный профиль витрины',0x0e0e0f,.42,.2)
  const wood=[],profile=[],strips=[],cube=(a,b,c,d,e,f)=>new T.BoxGeometry(b-a,d-c,f-e).translate((a+b)/2,(c+d)/2,(e+f)/2)
  const plank=(a,b,c,d,e,f,along,k)=>wood.push(grain(cube(a,b,c,d,e,f).toNonIndexed(),along,k*.37%2.7,k*.53%1.9,.94+.12*(k*.71%1)))
- // A board of walnut with the strip sunk 5 mm into its lower side.
- const lit=(a,b,y,z,k,open=0)=>{
-  const w=.007;if(!open)plank(a,b,y-.006,y,back+.008,near,'x',k);plank(a,b,y-board,y-.006,back+.008,z-w,'x',k);plank(a,b,y-board,y-.006,z+w,near,'x',k)
-  profile.push(cube(a,b,y-.0100,y-.0061,z-w,z+w),cube(a,b,y-board+.0004,y-.0100,z-w,z-w+.0014),cube(a,b,y-board+.0004,y-.0100,z+w-.0014,z+w));strips.push(cube(a+.002,b-.002,y-.0112,y-.0102,z-w+.0014,z+w-.0014))
- }
  as('hall-wine',()=>{
-  // Walnut inside, a dark back.
-  plank(L-wall,L,h[0],h[1]-.004,back,near+.010,'y',1);plank(R,R+wall,h[0],h[1]-.004,back,near+.010,'y',2);plank(L,R,h[1]-.018,h[1]-.004,back,near,'x',3)
-  box(L,R,h[0],h[1]-.018,back,back+.0075,dark,'Задняя стенка витрины')
-  // Tiers: horizontal boards with a strip in both faces at the front edge, slanted boards between them, mitred at the ends.
-  const glow=(y,z)=>{const w=.007;plank(L,R,y-.006,y,back+.0075,z-w,'x',y*90);plank(L,R,y-.006,y,z+w,near,'x',y*90)
-   profile.push(cube(L,R,y-.0060,y-.0004,z-w,z-w+.0014),cube(L,R,y-.0060,y-.0004,z+w-.0014,z+w));strips.push(cube(L+.002,R-.002,y-.0060,y-.0042,z-w+.0014,z+w-.0014))}
-  plank(L,R,h[0],base-.006,back+.0075,near,'x',4);glow(base,plan.up)
-  for(let k=1;k<rack.tiers;k++){const y=base+rack.step*k;lit(L,R,y,front,6+k,.006);glow(y,plan.up)}
-  const {half,height,slope,cut}=rack
-  rack.downs.forEach((down,k)=>{for(const side of [-1,1]){
-   const points=[[0,0],[cut,0],[half,height-cut*Math.tan(slope)],[half,height]].map(([x,y])=>new T.Vector2(side*(x-half),down?height-y:y)),turn=side*(down?1:-1)*(pi/2-slope)
+  // Everything is of one walnut. In both sides of the plait, in front of the boards, a groove 6 mm deep holds a strip that shines across the section.
+  const front=near+.018,[z0,z1]=rack.strip
+  for(const [side,at] of [[-1,L],[1,R]]){
+   const slab=(a,b,c,d,k)=>plank(Math.min(at+side*a,at+side*b),Math.max(at+side*a,at+side*b),h[0],h[1]-.004,c,d,'y',k)
+   slab(0,wall,back,z0,1);slab(.006,wall,z0,z1,1);slab(0,wall,z1,front,1)
+   for(const [c,d] of [[h[0],base],[top,h[1]-.004]])plank(Math.min(at,at+side*.006),Math.max(at,at+side*.006),c,d,z0,z1,'y',1)
+   const q=(a,b)=>[Math.min(at+side*a,at+side*b),Math.max(at+side*a,at+side*b)];profile.push(cube(...q(.0048,.006),base,top,z0,z1));strips.push(cube(...q(.0036,.0048),base+.002,top-.002,z0+.0008,z1-.0008))
+  }
+  plank(L,R,h[1]-.018,h[1]-.004,back,near,'x',3);plank(L,R,h[0],h[1]-.018,back,rack.back,'y',5)
+  // The drawer has no handle: a gap of 3 mm all round, it opens by a push.
+  plank(L,R,h[0],.030,rack.back,near,'x',4);plank(L,R,base-board,base,rack.back,near,'x',6);plank(L,R,top,rack.shelf,rack.back,near,'x',8)
+  box(L,R,.030,base-board,near-.030,near-.022,seam,'Тень ящика');plank(L+.003,R-.003,.033,base-board-.003,near-.019,near,'x',9)
+  // The board under the cover, its strip is sunk 5 mm at the back.
+  {const y=ceiling+board,z=rack.rear,w=.007;plank(L,R,y-.006,y,rack.back,near,'x',7);plank(L,R,ceiling,y-.006,rack.back,z-w,'x',7);plank(L,R,ceiling,y-.006,z+w,near,'x',7)
+   profile.push(cube(L,R,y-.0100,y-.0061,z-w,z+w),cube(L,R,ceiling+.0004,y-.0100,z-w,z-w+.0014),cube(L,R,ceiling+.0004,y-.0100,z+w-.0014,z+w));strips.push(cube(L+.002,R-.002,y-.0112,y-.0102,z-w+.0014,z+w-.0014))}
+  boards.forEach(({side,points},k)=>{
    // The grain runs along the board: turned upright for the picture, then back.
-   const o=new T.ExtrudeGeometry(new T.Shape(points),{depth:near-back-.0075,bevelEnabled:false}).rotateZ(-turn)
-   wood.push(grain(o,'y',k*.37+side*.21,k*.53,.97+.05*side).rotateZ(turn).translate((L+R)/2,base+rack.step*k,back+.0075))
-  }})
-  lit(L,R,middle,front,31);lit(L,R,ceiling+board,rear,32)
+   const turn=(side==='l'?1:-1)*pi/4,o=new T.ExtrudeGeometry(new T.Shape(points.map(q=>new T.Vector2(...q))),{depth:near-rack.back,bevelEnabled:false}).rotateZ(-turn)
+   wood.push(grain(o,'y',k*.37%2.7,k*.53%1.9,.95+.10*(k*.71%1)).rotateZ(turn).translate(L,base,rack.back))
+  })
   mesh(mergeGeometries(wood),oak,0,0,0,'Орех витрины')
   // Glass shelves 8 mm: a clear sheet, a greenish edge, the strip holds them from behind.
   const sheet=inCellar(new T.MeshStandardMaterial({name:'Стеклянная полка',color:0x0d1a16,roughness:.05,transparent:true,opacity:.14,depthWrite:false}),'shelf'),edge=material('Кромка стекла',0x5f9a86,.18)
-  for(const y of plan.shelves){
+  for(const y of rack.shelves){
    const o=box(L+.001,R-.001,y-.008,y,back+.026,near-.0035,sheet,'Стеклянная полка');o.renderOrder=3
    box(L+.001,R-.001,y-.0078,y-.0002,near-.0034,near-.0024,edge,'Кромка полки')
    profile.push(cube(L,R,y-.0095,y+.003,back+.008,back+.012),cube(L,R,y-.0095,y-.0082,back+.012,back+.034),cube(L,R,y-.0170,y-.0095,back+.026,back+.0275),cube(L,R,y-.0170,y-.0095,back+.0125,back+.014));strips.push(cube(L+.002,R-.002,y-.0125,y-.0108,back+.014,back+.026))
@@ -60,24 +55,24 @@ export function buildWine({mesh,box,as,inside,hinge,grain,material,materials,g:r
  // --- bottles ---
  const glassware=(kind,color,opacity)=>inCellar(new T.MeshStandardMaterial({name:'Стекло бутылки',color,roughness:.07,transparent:true,opacity}),kind)
  const smooth=(line,n,bend=.12)=>{const c=new T.CatmullRomCurve3(line.map(([r,y])=>new V(r,y,0)),false,'catmullrom',bend);return c.getPoints(n).map(p=>new T.Vector2(Math.max(p.x,0),p.y))}
- const turned=(line,n=36,step=30)=>new T.LatheGeometry(line,n)
- // The wine stands level: the point of the glass above it goes down to it. up: the way up in the axes of the bottle.
- const filled=(line,up,level,n=36)=>{const o=turned([new T.Vector2(0,line[0].y+.004),...line.map(p=>new T.Vector2(Math.max(p.x-.0026,.0004),p.y))],n),{position:p}=o.attributes,q=new V();for(let i=0;i<p.count;i++){q.fromBufferAttribute(p,i);const over=q.dot(up)-level;if(over>0)q.addScaledVector(up,-over);p.setXYZ(i,q.x,q.y,q.z)}o.computeVertexNormals();return o}
+ const turned=(line,n=44)=>new T.LatheGeometry(line,n)
+ // The wine stands level: a point of the glass above it slides down along the bottle, so it never leaves the glass. up: the way up in the axes of the bottle.
+ const filled=(line,up,level,n=44)=>{const o=turned([new T.Vector2(0,line[0].y+.004),...line.map(p=>new T.Vector2(Math.max(p.x-.0026,.0004),p.y))],n),{position:p}=o.attributes,q=new V();for(let i=0;i<p.count;i++){q.fromBufferAttribute(p,i);const over=q.dot(up)-level;if(over>0)q.y-=over/up.y;p.setXYZ(i,q.x,q.y,q.z)}o.computeVertexNormals();return o}
  const labels=drawLabels(),paper=inCellar(Object.assign(new T.MeshStandardMaterial({map:labels,roughness:.85,name:'Этикетка'}),{}),'paper')
- const label=(shape,k)=>{const {r,label:[a,b]}=shapes[shape],arc=1.95,o=new T.CylinderGeometry(r+.0003,r+.0003,b-a,12,1,true,-arc/2,arc).translate(0,(a+b)/2,0),{uv}=o.attributes;for(let i=0;i<uv.count;i++)uv.setXY(i,(k%2+uv.getX(i))/2,1-(k>>1)/2-(1-uv.getY(i))/2);return o}
- // Bottles lie with the foot at the back. Glass is round, so only the label turns.
- const laid=new T.Quaternion().setFromAxisAngle(new V(1,0,0),pi/2),frame=new T.Matrix4()
- const lying=bottles.map(({kind,x,y},i)=>({kind,at:new V(x,y,rack.foot),turn:laid,label:laid.clone().multiply(new T.Quaternion().setFromAxisAngle(new V(0,1,0),pi+.9*Math.sin(i*2.7)))}))
- const many=(geometry,m,list,name,order=0)=>{if(!list.length)return;const o=new T.InstancedMesh(geometry,m,list.length);list.forEach(({at,turn},i)=>o.setMatrixAt(i,frame.compose(at,turn,new V(1,1,1))));o.renderOrder=order;o.name=name;o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.computeBoundingBox();place(o);instanced.push(o);return o}
- const place=o=>{const own=mesh(new T.BufferGeometry(),dark);const parent=own.parent;parent.remove(own);adopt(own,o);parent.add(o)}
+ const label=(shape,k)=>{const {r,label:[a,b]}=shapes[shape],arc=1.95,o=new T.CylinderGeometry(r+.0003,r+.0003,b-a,24,1,true,-arc/2,arc).translate(0,(a+b)/2,0),{uv}=o.attributes;for(let i=0;i<uv.count;i++)uv.setXY(i,(k%2+uv.getX(i))/2,1-(k>>1)/3-(1-uv.getY(i))/3);return o}
+ // The neck looks up to the left, up to the right, or straight up. The label keeps its face to the viewer, each a little different.
+ const lean={l:pi/4,r:-pi/4,up:0},frame=new T.Matrix4(),about=(x,y,z,a)=>new T.Quaternion().setFromAxisAngle(new V(x,y,z),a)
+ const lying=bottles.map(({kind,side,x,y,z,size},i)=>({kind,side,size,at:new V(L+x,base+y,z),turn:about(0,0,1,lean[side]).multiply(about(0,1,0,.13*Math.sin(i*2.7)))}))
+ const many=(geometry,m,list,name,order=0)=>{if(!list.length)return;const o=new T.InstancedMesh(geometry,m,list.length);list.forEach(({at,turn,size=1},i)=>o.setMatrixAt(i,frame.compose(at,turn,new V(size,size,size))));o.renderOrder=order;o.name=name;o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();o.computeBoundingBox();place(o);instanced.push(o);return o}
+ const place=o=>{const own=mesh(new T.BufferGeometry(),black);const parent=own.parent;parent.remove(own);adopt(own,o);parent.add(o)}
  const adopt=(from,to)=>{changed(from,to)}
  as('hall-wine-rack',()=>{
-  for(const [kind,{shape,glass,hide,wine,cap,label:k}] of Object.entries(wines)){
-   const line=smooth(shapes[shape].line,20),{r,cap:from}=shapes[shape],all=lying.filter(o=>o.kind===kind),juice=inCellar(new T.MeshStandardMaterial({name:'Вино',color:wine,roughness:.25}),'wine')
-   many(filled(line,new V(0,0,-1),r*.62,20),juice,all,'Вино')
-   many(turned(line,26),glassware('bottle',glass,hide),all,'Бутылка',1)
-   const neck=line.filter(p=>p.y>=from);many(turned([new T.Vector2(neck[0].x+.0002,from-.0015),...neck.map(p=>new T.Vector2(p.x+.0005,p.y)),new T.Vector2(0,neck.at(-1).y+.0006)],26),inCellar(new T.MeshStandardMaterial({name:'Капсула',color:cap,roughness:.36,metalness:kind==='gold'?.55:.15}),'cap'),all,'Капсула')
-   many(label(shape,k),paper,all.map(o=>({at:o.at,turn:o.label})),'Этикетка')
+  for(const [kind,{glass,hide,wine,cap,label:k}] of Object.entries(wines)){
+   const shape=kinds[kind],line=smooth(shapes[shape].line,34),{cap:from}=shapes[shape],all=lying.filter(o=>o.kind===kind),juice=inCellar(new T.MeshStandardMaterial({name:'Вино',color:wine,roughness:.25}),'wine')
+   for(const side in lean)many(filled(line,new V(Math.sin(lean[side]),Math.cos(lean[side]),0),side==='up'?.240:.182),juice,all.filter(o=>o.side===side),'Вино')
+   many(turned(line),glassware('bottle',glass,hide),all,'Бутылка',1)
+   const neck=line.filter(p=>p.y>=from);many(turned([new T.Vector2(neck[0].x+.0002,from-.0015),...neck.map(p=>new T.Vector2(p.x+.0005,p.y)),new T.Vector2(0,neck.at(-1).y+.0006)]),inCellar(new T.MeshStandardMaterial({name:'Капсула',color:cap,roughness:.36,metalness:kind==='gold'?.55:.15}),'cap'),all,'Капсула')
+   many(label(shape,k),paper,all,'Этикетка')
   }
  })
 
@@ -91,13 +86,13 @@ export function buildWine({mesh,box,as,inside,hinge,grain,material,materials,g:r
    balloon:turned(outline([[.026,.090],[.044,.106],[.0535,.132],[.0510,.162],[.0425,.190],[.0365,.214]],.088),44),
    flute:turned(outline([[.012,.092],[.022,.114],[.0285,.146],[.0280,.180],[.0245,.232]],.090),36)
   },spots={red:[],balloon:[],flute:[]},put=(kind,x,y,z)=>spots[kind].push({at:new V(x,y+.0003,z),turn:new T.Quaternion()})
-  const [low,high]=plan.shelves,m=(L+R)/2
+  const [low,high]=rack.shelves,m=(L+R)/2
   for(const u of [-.195,-.065,.065,.195])put('red',m+u,low,1.800+(u*u>.01?.012:-.012))
-  put('balloon',m+.075,middle,1.775);put('balloon',m+.198,middle,1.805)
+  put('balloon',m+.075,rack.shelf,1.775);put('balloon',m+.198,rack.shelf,1.805)
   for(const u of [-.205,-.125,-.045])put('flute',m+u,high,1.790+(u===-.125?.030:0))
   for(const k in kinds)many(kinds[k],clear,spots[k],'Бокал',4)
   // The decanter with a little wine in it.
-  const body=smooth([[.050,0],[.088,.004],[.0960,.018],[.086,.040],[.055,.066],[.028,.092],[.0185,.120],[.0170,.165],[.0215,.200],[.0390,.236]],72,.5),at=[m-.150,middle+.0003,1.775]
+  const body=smooth([[.050,0],[.088,.004],[.0960,.018],[.086,.040],[.055,.066],[.028,.092],[.0185,.120],[.0170,.165],[.0215,.200],[.0390,.236]],72,.5),at=[m-.150,rack.shelf+.0003,1.775]
   const o=mesh(turned(body,56),clear,...at,'Декантер');o.renderOrder=4
   mesh(filled(body.filter(p=>p.y<.05),new V(0,1,0),.027),inCellar(new T.MeshStandardMaterial({name:'Вино в декантере',color:0x2f0509,roughness:.12}),'wine'),...at,'Вино')
   // A clay vase and a low brass bowl for corks.
@@ -126,6 +121,17 @@ export function buildWine({mesh,box,as,inside,hinge,grain,material,materials,g:r
   box(R-.082,R-.016,y-.040,y+.062,rail,rail+.034,grey,'Клеммная коробка',.003);cable([[R-.049,y-.040,z],[R-.049,low+.030,z],[R-.044,low+.0004,z-.004]],.0046)
   mesh(mergeGeometries(cables),wire,0,0,0,'Провода блоков питания')
  })
+ // --- the router in front of the power supplies, 200 × 130 × 32 mm, its model is not chosen ---
+ as('hall-router',()=>{
+  const shell=material('Корпус роутера',0xe4e3e0,.5),dark=material('Щели роутера',0x1b1b1c,.6),wire=material('Кабель роутера',0x101011,.55),lan=material('Интернет-кабель',0xc9c8c4,.55),x0=R-.228,x1=R-.028,z0=1.722,z1=1.852,y0=low+.004,y1=low+.036
+  box(x0,x1,y0,y1,z0,z1,shell,'Роутер',.007)
+  for(let i=0;i<9;i++)box(x0+.040+i*.015,x0+.046+i*.015,y1-.0004,y1+.0015,z0+.030,z1-.030,dark,'Щели роутера')
+  for(const x of [x0+.02,x1-.02])for(const z of [z0+.02,z1-.02])mesh(new T.CylinderGeometry(.006,.006,.0045,16),dark,x,low+.00225,z,'Ножка роутера')
+  // Mains and the internet come out of the back wall, left of the router.
+  const line=(points,r,m,name)=>mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(q=>new V(...q))),40,r,8),m,0,0,0,name)
+  line([[x0+.050,low+.020,z0+.004],[x0+.046,low+.018,z0-.030],[x0+.010,low+.012,z0-.060],[x0-.040,low+.026,back+.010]],.0024,lan,'Интернет-кабель роутера')
+  line([[x0+.030,low+.020,z0+.004],[x0+.026,low+.016,z0-.024],[x0-.030,low+.010,z0-.050],[x0-.075,low+.026,back+.010]],.0021,wire,'Питание роутера')
+ })
  // The cover with slots for air lifts off.
  const cover=as('hall-wine-power',()=>{
   const w=R-L-.003,t=upper-low-.003,s=new T.Shape([[-w/2,-t/2],[w/2,-t/2],[w/2,t/2],[-w/2,t/2]].map(q=>new T.Vector2(...q)))
@@ -149,10 +155,10 @@ export function buildWine({mesh,box,as,inside,hinge,grain,material,materials,g:r
  return {door,cover,supplies,asFile,lift:t=>{const k=T.MathUtils.smoothstep(t,0,.35),q=T.MathUtils.smoothstep(t,.3,1);cover.position.set(rest.x,rest.y,rest.z+.030*k+.10*q);cover.position.y-=.42*q;cover.visible=t<.985}}
 }
 
-// Four labels of our own in one picture, names say only the kind of wine.
+// Six labels of our own in one picture, names say only the kind of wine.
 function drawLabels(){
- const n=512,canvas=document.createElement('canvas');canvas.width=canvas.height=n*2;const x=canvas.getContext('2d')
- ;[['ROSSO','riserva · 2019','#efe8d8','#5a1520','№ 7'],['PINOT NOIR','vieilles vignes · 2020','#f3efe6','#20242b','№ 12'],['BLANC','sur lie · 2022','#f2eee0','#8c7434','№ 4'],['BRUT','blanc de blancs','#1d2320','#c9ae72','№ 1']].forEach(([name,more,paper,ink,number],k)=>{
+ const n=512,canvas=document.createElement('canvas');canvas.width=n*2;canvas.height=n*3;const x=canvas.getContext('2d')
+ ;[['ROSSO','riserva · 2019','#efe8d8','#5a1520','№ 7'],['PINOT NOIR','vieilles vignes · 2020','#f3efe6','#20242b','№ 12'],['BLANC','sur lie · 2022','#f2eee0','#8c7434','№ 4'],['BRUT','blanc de blancs','#1d2320','#c9ae72','№ 1'],['CUVÉE','gran selezione · 2018','#5c141a','#ecd9b4','№ 9'],['BORDO','grande cuvée · 2020','#ecdcb8','#3a2418','№ 3']].forEach(([name,more,paper,ink,number],k)=>{
   x.save();x.translate(k%2*n,(k>>1)*n);x.fillStyle=paper;x.fillRect(0,0,n,n);x.strokeStyle=x.fillStyle=ink;x.textAlign='center'
   x.lineWidth=5;x.strokeRect(30,34,n-60,n-68);x.lineWidth=2;x.strokeRect(42,46,n-84,n-92)
   // The mark: hills in thin lines.

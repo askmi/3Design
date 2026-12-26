@@ -9,7 +9,7 @@ import {buildWine} from './wine.js'
 import {loadClothes} from './clothes.js'
 import {buildBedroom} from '../bedroom/bedroom.js'
 import {toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {asGlass,inHall,lamps,level,onBoard,sky} from './light.js'
+import {asGlass,inHall,lamps,level,onBoard,open as openLight,sky} from './light.js'
 const pi=Math.PI,V=T.Vector3
 // Planes of the finish. The bathroom door stands 20 mm out of its wall, so the finish of that wall is as thick.
 const west=2.419,east=1.0755,front=-.687,back=2.897,top=2.6,wardrobe=1.94,bend=.33,kitchen=-1.053,doorTop=2.283
@@ -248,7 +248,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   })
   const one=hinge(x[0],wardrobe,()=>{facade(x[1]+gap,x[0]-.003,...h,wardrobe,1,-1,.035,'Шкаф у ванной • створка 1');box(x[0]-.0031,x[0]-.0001,...h,wardrobe-.0205,wardrobe-.0015,seam,'Уплотнитель створки')}),two=hinge(x[2],wardrobe,()=>facade(x[2]+gap,x[1]-gap,...h,wardrobe,1,1,.035,'Шкаф у ванной • створка 2'))
   // The third section towards the kitchen is glass: src/rooms/hallway/wine.js.
-  const wine=buildWine({mesh,box,as,inside,hinge,grain,material,materials:{oak,metal,seam,tape,steel,clay,brass},face:wardrobe,h,gap,x0:x[3],x1:x[2],gripTop,changed:(from,to)=>{parts.set(to,parts.get(from));parts.delete(from)}}),three=wine.door
+  const wine=buildWine({mesh,box,as,inside,hinge,grain,material,materials:{oak,seam,tape,steel,clay,brass},face:wardrobe,h,gap,x0:x[3],x1:x[2],gripTop,changed:(from,to)=>{parts.set(to,parts.get(from));parts.delete(from)}}),three=wine.door
   supplies=wine.supplies
   asFile.push(wine.asFile)
   for(const o of [one,two])o.traverse(o=>{o.userData.open='hall-wardrobe'})
@@ -358,8 +358,9 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  const handles=[...parts.keys()].filter(o=>parts.get(o)==='door-handle'&&o.parent===bathDoor)
  // The tile ends in the corner with the west wall. From here on the walls are smooth and painted.
  as('hall-paint',()=>{
-  const [a,b]=balcony,[c,e]=bedroom,outline=new T.Shape([[-3.597,0],[a,0],[a,doorTop],[b,doorTop],[b,0],[c,0],[c,doorTop],[e,doorTop],[e,0],[closet,0],[closet,top],[-3.597,top]].map(q=>new T.Vector2(...q)))
-  mesh(new T.ExtrudeGeometry(outline,{depth:.03,bevelEnabled:false}),paint,0,0,back,'Крашеная стена')
+  const [a,b]=balcony,[c,e]=bedroom,split=-1
+  // Two sheets, so the plan of the flat takes them away one by one.
+  for(const outline of [[[-3.597,0],[a,0],[a,doorTop],[b,doorTop],[b,0],[split,0],[split,top],[-3.597,top]],[[split,0],[c,0],[c,doorTop],[e,doorTop],[e,0],[closet,0],[closet,top],[split,top]]])mesh(new T.ExtrudeGeometry(new T.Shape(outline.map(q=>new T.Vector2(...q))),{depth:.03,bevelEnabled:false}),paint,0,0,back,'Крашеная стена')
  })
  as('hall-bedroom-wardrobe',()=>{
   const mid=(west+closet)/2,gap=.0015,deep=3.51,z=back
@@ -453,7 +454,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  as('hall-rooms',()=>{
   const L=-5.04,S=-1.4
   box(kitchen-.0002,kitchen+.02,0,top,S,1.45,paint);box(L,kitchen,0,top,S-.02,S,paint);box(-3.62,-3.597,0,top,back-.0,back+.4,paint)
-  windows('z',L,S,back+.4,4);windows('x',back+.4,L,-3.62,2);box(L,-3.597,top,top+.05,back,back+.4,ceiling);floor(L,-3.6,back,back+.4)
+  windows('z',L,S,back+.4,4);windows('x',back+.4,L,-3.62,1);box(L,-3.597,top,top+.05,back,back+.4,ceiling);floor(L,-3.6,back,back+.4)
   backdrop(-19,2,pi/2,.45)
  })
  const asleep=buildBedroom({T,root,mesh,box,as,inside,hinge,floor,windows,backdrop,grain,plain,material,inHall,mechanism,mechanisms,leaves,actions,toggle,guard,west,top,doorTop,back,door:bedroom,
@@ -491,6 +492,8 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  const stands=({x,z},[a,b,c,e])=>x>=a&&x<=b&&z>=c&&z<=e,inRoom=p=>inBathroom(p)&&p.x<=.79||free.some(area=>!area[4]&&stands(p,area))
  // A door that closes on someone in the doorway lets them out, but from a room a closed door lets nobody in.
  const within=(x,z,here)=>free.some(area=>stands({x,z},area)&&(!area[4]||isOpen(area[4])||stands(here,area)&&!inRoom(here)))
+ // A view may stand closer to a wall than one can walk: from there every step that does not lead further out is open.
+ const gap=(x,z)=>Math.min(...free.filter(area=>!area[4]).map(([a,b,c,e])=>Math.hypot(Math.max(a-x,0,x-b),Math.max(c-z,0,z-e))))
  // Distance to the nearest open leaf.
  const tip=new V()
  function toLeaf(x,z){
@@ -507,18 +510,20 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   root,oak,mirrors,inBathroom,
   // Moves the eye; false — the step belongs to the bathroom.
   walk(p,dx,dz){
-   const bathroom=inBathroom(p)&&p.x<=.79
+   const bathroom=inBathroom(p)&&p.x<=.79,out=!bathroom&&!within(p.x,p.z,p)&&gap(p.x,p.z)
    for(const [u,v] of [[dx,dz],[dx,0],[0,dz]]){
     const x=p.x+u,z=p.z+v
     if(bathroom&&x<=.79)return false
-    if(!u&&!v||!within(x,z,p))continue
+    if(!u&&!v||!within(x,z,p)&&!(out&&gap(x,z)<=out))continue
     const now=toLeaf(x,z);if(now<.11&&now<toLeaf(p.x,p.z))continue
     p.x=x;p.z=z;return true
    }
    return !bathroom
   },
   // Every frame: what is seen and how bright it is.
-  update(on,lamp){
+  // light: what a flat without a ceiling gets on top.
+  update(on,lamp,light=0){
+   openLight.value=light
    if(on&&files.clothes)dressing??=loadClothes(files.clothes).then(dress).catch(error=>{dressing=undefined;throw error}).catch(console.error)
    root.visible=skin.visible=on;level.value=lamp;lens.color.setRGB(.05+.9*lamp,.05+.87*lamp,.05+.8*lamp)
    // Through the smoked glass the lit board is seen better in the evening than by day.

@@ -13,7 +13,7 @@ let dusk
 function dim(dt){
  const target=Number(evening&&!shownLayers.size);if(dusk===target)return
  // The model in the 3D plan and the drawing change together with their background.
- dusk=dusk===undefined||planView||shownLayers.size?target:target?Math.min(1,dusk+dt/.9):Math.max(0,dusk-dt/.9)
+ dusk=dusk===undefined||planView||whole||shownLayers.size?target:target?Math.min(1,dusk+dt/.9):Math.max(0,dusk-dt/.9)
  const night=dusk*dusk*(3-2*dusk)
  roomLight.set(night);lampLevel.value=1-night;lampGlass.emissiveIntensity=.34*lampLevel.value;waterLight.value=1-.58*night;dirty=true
 }
@@ -22,7 +22,7 @@ function applyLight(){
  dim(0)
  setSheet(evening);systemsBackground.set(shade(paper))
  setPlanLook(evening?'evening':'day');fillLight()
- if(planView&&!shownLayers.size)scene.background=planBackground
+ if((planView||whole)&&!shownLayers.size)scene.background=planBackground
  document.body.classList.toggle('night',evening)
  if(shownLayers.size&&planView)tintFrame(planNear)
  for(const line of document.querySelectorAll('#legend b'))line.style.background=css(shade(networks[line.dataset.network].color))

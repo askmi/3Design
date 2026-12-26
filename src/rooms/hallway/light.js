@@ -5,16 +5,15 @@ import {rack} from './rack.js'
 import {lit} from '../../light.js'
 export const lamps=[[1.736,-.087],[1.736,1.166],[1.736,2.419],[.506,2.419]]
 // lamp: 1 by day, 0 in the evening. sky: brightness of the view behind the windows.
-export const level={value:1},sky={value:new T.Color(1,1,1)}
-// The wine section of the wardrobe. front and rear: how far the strips under the boards stand from the back, up: the strips in the upper faces of the rack.
-export const cellar={left:rack.left,right:rack.right,base:rack.base,middle:rack.top,shelves:[1.715,2.000],ceiling:2.285,front:1.872,rear:1.622,up:1.888}
+// open: soft light of its own for the flat without a ceiling, zero inside the rooms.
+export const open={value:0},level={value:1},sky={value:new T.Color(1,1,1)}
 const f=v=>v.toFixed(4)
 const place={value:lamps.map(([x,z])=>new T.Vector2(x,z))}
 const vertex='varying vec3 hallPos;\n',placed='#include <project_vertex>\n#ifdef USE_INSTANCING\nhallPos=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#else\nhallPos=(modelMatrix*vec4(transformed,1.)).xyz;\n#endif'
 // How bright the whole hallway is against the bathroom.
 const fragment=`#define GAIN .28
 varying vec3 hallPos;
-uniform float hallLevel;uniform vec2 hallLamp[${lamps.length}];
+uniform float hallLevel,hallOpen;uniform vec2 hallLamp[${lamps.length}];
 float inBox(vec3 p,vec3 a,vec3 b){return all(greaterThan(p,a))&&all(lessThan(p,b))?1.:0.;}
 float edge(float d){return 1.-.30*exp(-max(d,0.)*8.);}
 // How much of lamp k gets here: the corner of the bathroom stands between the entrance and the passage.
@@ -31,38 +30,26 @@ float bar(vec3 p,vec3 n,vec3 a,vec3 b,bool down){
 const vec3 slatsLow=vec3(2.3893,.8475,-.2112),slatsHigh=vec3(2.54,1.1125,.4672);
 // Things on the shelf of the niche: a soft shadow where they stand.
 float under(vec3 p){vec2 a=(p.xz-vec2(2.451,.03))/vec2(.055,.112),b=(p.xz-vec2(2.455,.315))/.036;return p.y<.8612?(1.-.35*exp(-pow(dot(a,a),2.)*.7))*(1.-.6*exp(-dot(b,b)*.55)):1.;}
-// The strip over a point of the wine section: y, z, its ends.
-bool inCellar(vec3 p){return inBox(p,vec3(${f(cellar.left-.002)},.01,1.60),vec3(${f(cellar.right+.002)},${f(cellar.ceiling+.004)},1.914))>0.;}
-// In which triangle of the rack a point lies: 1 for a half, the tier, 1 when its wide side is above.
-vec3 rackPlace(vec3 p){
- float k=clamp(floor((p.y-${f(rack.base)})/${f(rack.step)}+.002),0.,${f(rack.tiers-1)}),v=(p.y-${f(rack.base)}-k*${f(rack.step)})/${f(rack.height)},u=abs(p.x-(${f((rack.left+rack.right)/2)}))/${f(rack.half)},m=${f(rack.cut/rack.half/2)};
- bool down=${rack.downs.map((on,k)=>on?`k==${k}.`:'').filter(Boolean).join('||')},main=down?v>u+m:v<1.-u-m;return vec3(main?0.:1.,k,down==main?1.:0.);
-}
-vec4 strip(vec3 p){
- if(p.y>${f(cellar.middle)}-.001)return vec4(p.y<${f(cellar.shelves[0])}-.001?${f(cellar.shelves[0]-.0128)}:p.y<${f(cellar.shelves[1])}-.001?${f(cellar.shelves[1]-.0128)}:${f(cellar.ceiling+.0045)},${f(cellar.rear)},${f(cellar.left)},${f(cellar.right)});
- // The rack: a triangle on its point has its strip above, a triangle on its base has it below. In the halves the other way round.
- vec3 q=rackPlace(p);bool above=q.z>.5;float y0=${f(rack.base)}+${f(rack.step)}*q.y;
- float mid=${f((rack.left+rack.right)/2)};vec2 ends=q.x<.5?vec2(${f(rack.left)},${f(rack.right)}):p.x<mid?vec2(${f(rack.left)},mid):vec2(mid,${f(rack.right)});
- return above?vec4(y0+${f(rack.step-.0114)},${f(cellar.front)},ends):vec4(y0-.0042,${f(cellar.up)},ends);
-}
+// The wine section of the wardrobe: two upright strips in its sides, right in front of the boards.
+bool inCellar(vec3 p){return inBox(p,vec3(${f(rack.left-.008)},.01,1.60),vec3(${f(rack.right+.008)},${f(rack.ceiling+.004)},1.914))>0.;}
+const float stripZ=${f((rack.strip[0]+rack.strip[1])/2)};
 const vec3 cellarWarm=vec3(1.,.66,.31);
 float cellarLevel(){return mix(2.4,.62,hallLevel);}
+// The strip over a point above the plait: its height. Each glass shelf has one behind it, the last one is under the board of the power supplies.
+float strip(vec3 p){return p.y<${f(rack.shelves[0])}-.001?${f(rack.shelves[0]-.0128)}:p.y<${f(rack.shelves[1])}-.001?${f(rack.shelves[1]-.0128)}:${f(rack.ceiling+.0045)};}
 vec3 cellarGlow(vec3 p,vec3 n){
- if(p.y<${f(rack.top)}-.001){
-  // Front edges of the boards see only the room and what comes back from it.
-  if(n.z>.95&&abs(p.z-${f(rack.near)})<.0006)return cellarWarm*.075*cellarLevel();
-  vec4 s=strip(p);const vec3 up=vec3(1.,-1.,1.);bool above=s.x>p.y;
-  // The strip lies at the very front: bottles behind each other take its light, the back stays dark.
-  float deep=smoothstep(1.62,1.90,p.z),far=abs(s.x-p.y),c=above?bar(p,n,vec3(s.z,s.x,s.y),vec3(s.w,s.x,s.y),true):bar(p*up,n*up,vec3(s.z,-s.x,s.y),vec3(s.w,-s.x,s.y),true);
-  return cellarWarm*(.045*c*mix(.25,1.,deep)+(.05+.11*exp(-far*6.))*mix(.22,1.,deep*deep))*cellarLevel();
+ // Front edges of the boards see the room, not the strips: light by day, dark against the lit cells in the evening.
+ if(n.z>.95&&abs(p.z-${f(rack.near)})<.0006)return mix(cellarWarm*.10,vec3(.62,.58,.52),hallLevel);
+ if(p.y>${f(rack.top+.008)}){
+  float y=strip(p),far=max(y-p.y,0.),c=.050*bar(p,n,vec3(${f(rack.left)},y,${f(rack.rear)}),vec3(${f(rack.right)},y,${f(rack.rear)}),true);
+  // Glass shelves let the light of the strips above through.
+  if(p.y<${f(rack.shelves[1])}-.001)c+=.030*bar(p,n,vec3(${f(rack.left)},y+.285,${f(rack.rear)}),vec3(${f(rack.right)},y+.285,${f(rack.rear)}),true);
+  return cellarWarm*(c+(.085+.10*exp(-far*7.))*(n.y<-.5?.8:1.))*cellarLevel();
  }
- vec4 s=strip(p);float far=max(s.x-p.y,0.);
- float c=.050*bar(p,n,vec3(s.z,s.x,s.y),vec3(s.w,s.x,s.y),true);
- // Glass shelves let the light of the strips above through.
- if(p.y<${f(cellar.shelves[1])}-.001)c+=.030*bar(p,n,vec3(s.z,s.x+.285,s.y),vec3(s.w,s.x+.285,s.y),true);
- // What boards, back and bottles give back. Bottles darken the shelf they lie on.
- c+=(.085+.10*exp(-far*7.))*(n.y<-.5?.8:1.);
- return cellarWarm*c*cellarLevel();
+ // The deeper in a cell, the less of the strips is seen past the boards; the rest is light the walnut gives back.
+ float deep=max(stripZ-p.z,0.),c=0.;
+ for(int k=0;k<2;k++){float x=k==0?${f(rack.left)}:${f(rack.right)},d=abs(x-p.x);c+=bar(p,n,vec3(x,${f(rack.base)},stripZ),vec3(x,${f(rack.top)},stripZ),false)*d/sqrt(d*d+deep*deep+1e-4);}
+ return cellarWarm*(.026*c*exp(-deep*5.)+mix(.085,.045,hallLevel)+.11*exp(-deep*9.))*cellarLevel();
 }
 vec3 hallGlow(vec3 p,vec3 n){
  vec3 c=vec3(0.);
@@ -163,6 +150,7 @@ const received=`
  face=normalize(n+vec3(0.,0.,sign(n.z)*3.*smoothstep(1.,.85,vColor.r)));
 #endif
  iblIrradiance+=PI*(hallLight(hallPos,face)*own+hallGlow(hallPos,n))*air*GAIN;
+ if(hallOpen>0.)iblIrradiance+=PI*hallOpen*mix(vec3(1.,.80,.60),vec3(1.),hallLevel)*(.8+.2*n.y-.06*n.x)*GAIN;
  // What a surface reflects: the light of the place the ray goes to, on walls of the colour of Loom.
  vec3 end=hallPos+r*.6;end.z=min(end.z,max(2.92,hallPos.z));if(hallPos.z>1.94)end.z=max(end.z,1.945);
  if(inBox(hallPos,vec3(-1.04,0.,1.59),vec3(-.46,2.61,1.915))>0.)end=clamp(end,vec3(-1.02,0.,1.61),vec3(-.48,2.59,1.91));
@@ -176,9 +164,11 @@ const received=`
 #else
  // Smooth things show the strip over them as a bright line, and the hallway in front.
  if(inCellar(hallPos)){
-  vec4 s=strip(hallPos);float rough=.0025+material.roughness*.05;
-  if(abs(r.y)>.01&&(s.x-hallPos.y)*r.y>0.){float t=(s.x-hallPos.y)/r.y;vec3 h=hallPos+r*t;float w=.004+rough*(.5+t*4.),d=(h.z-s.y)/w;
-   radiance+=cellarWarm*cellarLevel()*min(.030/w,4.)*exp(-d*d)*smoothstep(s.z-.01,s.z+.01,h.x)*smoothstep(s.w+.01,s.w-.01,h.x)*GAIN*4.;}
+  float rough=.0025+material.roughness*.05;
+  if(hallPos.y>${f(rack.top+.008)}){if(r.y>.01){float t=(strip(hallPos)-hallPos.y)/r.y;vec3 h=hallPos+r*t;float w=.004+rough*(.5+t*4.),d=(h.z-${f(rack.rear)})/w;
+   radiance+=cellarWarm*cellarLevel()*min(.030/w,4.)*exp(-d*d)*smoothstep(${f(rack.left-.01)},${f(rack.left+.01)},h.x)*smoothstep(${f(rack.right+.01)},${f(rack.right-.01)},h.x)*GAIN*4.;}}
+  else if(abs(r.x)>.01){float t=((r.x>0.?${f(rack.right)}:${f(rack.left)})-hallPos.x)/r.x;vec3 h=hallPos+r*t;float w=.004+rough*(.5+t*4.),d=(h.z-stripZ)/w;
+   radiance+=cellarWarm*cellarLevel()*min(.030/w,4.)*exp(-d*d)*smoothstep(${f(rack.base)},${f(rack.base+.05)},h.y)*smoothstep(${f(rack.top)},${f(rack.top-.05)},h.y)*GAIN*4.;}
   if(r.z>.01){vec3 h=hallPos+r*(1.93-hallPos.z)/r.z;radiance+=hallLevel*vec3(.34,.35,.36)*smoothstep(-1.03,-.98,h.x)*smoothstep(-.47,-.52,h.x)*(.25+.5*smoothstep(.3,2.2,h.y))*GAIN;}
  }
 #endif
@@ -197,7 +187,7 @@ const received=`
 #endif
 }`
 function dress(s){
- Object.assign(s.uniforms,{hallLevel:level,hallLamp:place})
+ Object.assign(s.uniforms,{hallLevel:level,hallOpen:open,hallLamp:place})
  if(s.fragmentShader.includes('#include <lights_fragment_maps>')){
   s.vertexShader=vertex+s.vertexShader.replace('#include <project_vertex>',placed)
   s.fragmentShader=fragment+s.fragmentShader.replace('#include <lights_fragment_maps>',received)
@@ -216,11 +206,11 @@ export const inHall=(material,tint,black)=>{
 export const asGlass=material=>{
  material.onBeforeCompile=s=>{dress(s);s.fragmentShader='#define HALL_GLASS\n'+s.fragmentShader};material.customProgramCacheKey=()=>'hall glass';return material
 }
-// Things of the wine section. clear: thin colourless glass, dense at its edges; bottle: thick at the edges too; door: smoked, nearly without a tone.
+// Things of the wine section. clear: thin colourless glass, dense at its edges; bottle: thick at the edges; door: smoked, nearly without a tone.
 const thick=`float facing=abs(dot(normalize(normal),normalize(vViewPosition)));`
 const kinds={
  clear:`{${thick}float rim=pow(1.-facing,3.6),shine=dot(min(reflectedLight.directSpecular+reflectedLight.indirectSpecular*.35,vec3(.10)),vec3(.33));diffuseColor.a=.015+.20*rim;outgoingLight=vec3(.97,1.,1.02)*(shine+pow(1.-facing,5.)*mix(.10,.30,hallLevel));}`,
- bottle:`{${thick}outgoingLight-=reflectedLight.indirectSpecular*mix(.82,.55,hallLevel)*smoothstep(.0,.5,facing);diffuseColor.a=mix(diffuseColor.a,1.,pow(1.-facing,1.6));outgoingLight+=diffuseColor.rgb*pow(1.-facing,.8)*cellarGlow(hallPos,vec3(0.,0.,1.))*GAIN*.8;}`,
+ bottle:`{${thick}outgoingLight-=reflectedLight.indirectSpecular*mix(.92,.85,hallLevel)*smoothstep(.0,.5,facing);diffuseColor.a=mix(diffuseColor.a,1.,pow(1.-facing,1.6));outgoingLight+=diffuseColor.rgb*pow(1.-facing,.8)*cellarGlow(hallPos,vec3(0.,0.,1.))*GAIN*.8;}`,
  shelf:`{${thick}diffuseColor.a=mix(diffuseColor.a,.55,pow(1.-facing,4.));}`,
  door:`{${thick}float graze=pow(1.-facing,4.);diffuseColor.a=mix(diffuseColor.a,.92,graze);outgoingLight=min(outgoingLight*(.10+.9*graze),vec3(.10+.22*graze)*(.15+.85*hallLevel));}`
 }

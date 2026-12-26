@@ -29,10 +29,10 @@ export function buildBedroom(given){
  })
  as('bed-walls',()=>{
   const {paint}=own
-  box(west,west+.02,0,top+.12,2.95,z1+.028,paint,'Стена спальни')
+  for(const [a,b] of [[0,top],[top,top+.12]])box(west,west+.02,a,b,2.95,z1+.028,paint,'Стена спальни')
   // Opposite the bed: the pier with the balcony door, then a recess of 173 mm up to the window.
   box(x0,pier,0,top,2.9285,3.575,paint,'Стена спальни');box(x0,pier,doorTop,top,3.575,4.416,paint,'Стена спальни');box(x0,pier,0,top,4.416,6.419,paint,'Простенок спальни')
-  box(x0-.02,x0,0,top+.12,6.40,z1+.028,paint,'Стена спальни')
+  for(const [a,b] of [[0,top],[top,top+.12]])box(x0-.02,x0,a,b,6.40,z1+.028,paint,'Стена спальни')
   box(pier,door[0],0,top,z0,z0+.012,paint,'Стена спальни');box(door[1],.2,0,top,z0,z0+.012,paint,'Стена спальни');box(...door,doorTop,top,z0,z0+.012,paint,'Стена спальни')
   // A hidden skirting: a thin dark joint over the floor.
   for(const [a,b,c,d] of [[pier-.0005,pier+.0012,4.418,6.417],[x0-.0005,x0+.0012,6.4205,z1-.035],[west-.0012,west+.0005,3.612,z1-.035]])box(a,b,.0004,.008,c,d,materials.seam,'Скрытый плинтус')
@@ -51,10 +51,10 @@ export function buildBedroom(given){
  for(const o of root.children)if(o.material===own.paint)metres(o)
  function metres(o){const {position,normal,uv}=o.geometry.attributes;for(let i=0;i<uv.count;i++){p.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld);n.fromBufferAttribute(normal,i);uv.setXY(i,(Math.abs(n.x)>.7?p.z:p.x)/.4,(Math.abs(n.y)>.7?p.z:p.y)/.4)}}
  // Where one can walk: [x0, x1, z0, z1] for the eye, around the bed and up to the desk.
- return {walk:[[-.62,.0,3.13,4.0],[-.60,.10,3.8,6.98],[-.60,2.25,6.28,6.52],[-.60,-.16,6.28,6.98],[.60,.82,6.28,6.98],[-.60,1.85,3.82,3.98]]}
+ return {walk:[[-.62,.0,3.13,4.0],[-.60,.10,3.8,6.98],[-.60,2.25,6.28,6.52],[-.80,-.16,6.20,6.98],[.60,.82,6.28,6.98],[-.60,1.85,3.82,3.98]]}
 }
 export const views={
- 'Спальня • Кровать':[-.88,1.40,6.95,1.6,.62,4.8,68,'straight'],
- 'Спальня • Шкаф':[.62,1.38,6.9,.62,1.24,3.6,66,'straight'],
+ 'Спальня • Кровать':[-.62,1.40,6.68,1.6,.62,4.8,72,'straight'],
+ 'Спальня • Шкаф':[.62,1.38,6.45,.62,1.24,3.6,72,'straight'],
  'Спальня • Окно':[-.12,1.45,3.78,1.35,1.18,7.7,72,'straight']
 }

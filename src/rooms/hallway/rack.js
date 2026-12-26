@@ -1,50 +1,39 @@
-// The triangular wine rack: three tiers, in each a big triangle over the whole width and two halves. Pure numbers, x from the left wall, y from the floor of a tier.
-const {atan,tan,sin,hypot,sqrt,PI}=Math
-export const rack={left:-1.025,right:-.4725,base:.030,top:1.420,tiers:3,board:.016,foot:1.6125,back:1.6095,near:1.900}
-rack.step=(rack.top-rack.base)/rack.tiers
-const width=rack.right-rack.left,half=width/2,height=rack.step-rack.board,slope=atan(height/half),cut=rack.board/sin(slope)
-Object.assign(rack,{width,half,height,slope,cut})
-// The big triangle: rows of bottles from the narrow or the wide end. Every bottle lies on two below it or on the boards.
-function big(r,down,rows){
- const list=[],D=2*r
- if(down){const y0=r/Math.cos(slope)+cut*tan(slope),dx=D*Math.cos(slope),dy=D*sin(slope);for(let k=0;k<rows;k++)for(let i=0;i<=k;i++)list.push([half+(2*i-k)*dx,y0+k*dy])}
- else{const x0=cut+r/tan(slope/2),p=(width-2*x0)/4,dy=sqrt(D*D-p*p/4);for(let k=0;k<rows;k++)for(let i=0;i<5-k;i++)list.push([x0+k*p/2+i*p,r+k*dy])}
- return list
+// The wine rack: boards at 45° run down from both walls and plait, the end of each stands on the face of the next one from the other side.
+// Pure numbers in metres: x from the left wall, y up from the floor of the rack. The pattern is measured from the photo of the owner.
+const {abs,SQRT1_2:Q}=Math
+// Above the plait: a walnut shelf and two of glass. Below it: a drawer.
+export const rack={left:-1.025,right:-.4725,base:.330,top:1.404,board:.016,back:1.6095,near:1.892,strip:[1.8955,1.9055],shelf:1.420,shelves:[1.715,2.000],ceiling:2.285,rear:1.622}
+const W=rack.right-rack.left,H=rack.top-rack.base,half=rack.board*Q
+// Where the middle of a board meets its wall, down from the top in widths of the rack. to: the board it stands on.
+const sides={l:[-.091,.376,.843,1.310,1.777],r:[.106,.573,1.040,1.507]}
+// Faces as [normal x, normal y, offset]: a point p is outside a board when normal·p >= offset.
+const above=(side,at)=>side==='l'?[Q,Q,(H-at*W+half)*Q]:[-Q,Q,(H-W-at*W+half)*Q]
+const below=(side,at)=>{const [a,b,d]=above(side,at);return [-a,-b,-(d-rack.board)]}
+const near=(side,at)=>sides[side].find(v=>abs(v-at)<.01)
+const stands=(side,at)=>{
+ const n=sides[side].indexOf(at),long=side==='l'?n%2===1:n%2===0
+ return near(side==='l'?'r':'l',side==='l'?at+(long?.664:.197):at+(long?.270:-.197))
 }
-// A half: bottles dropped one after another, each comes to rest at the lowest place where it is held from both sides.
-function side(r,down,count){
- const D=2*r,e=1e-6,list=[],S=sin(slope),C=Math.cos(slope)
- // Lines [nx,ny,d]: a centre keeps n·p-d>=r. The wall, the floor or the board above, the slanted board.
- const lines=down?[[1,0,0],[0,-1,-height],[-S,C,0]]:[[1,0,0],[0,1,0],[-S,-C,-S*half]]
- const free=(x,y)=>lines.every(([a,b,d])=>a*x+b*y-d>=r-e)&&list.every(([u,v])=>hypot(x-u,y-v)>=D-e)
- // On the floor of the tier the row spreads from the wall to the slanted board, so nothing rolls apart.
- if(!down){const end=half-r/tan(slope/2),n=Math.floor((end-r)/D);for(let i=0;i<=n;i++)list.push([r+(end-r)*i/n,r])}
- while(list.length<count){
-  const found=[],put=(x,y)=>{
-   if(!free(x,y))return
-   const holds=[...lines.filter(([a,b,d])=>a*x+b*y-d<r+1e-5).map(([a])=>-a),...list.filter(([u,v])=>v<y&&hypot(x-u,y-v)<D+1e-5).map(([u])=>u-x)]
-   const floor=!down&&y<r+1e-5
-   if(floor||holds.some(h=>h<e)&&holds.some(h=>h>-e)&&holds.length>1)found.push([x,y])
-  }
-  lines.forEach(([a,b,d],i)=>{
-   for(const [m,n,q] of lines.slice(i+1)){const z=a*n-b*m;if(Math.abs(z)>1e-9)put(((d+r)*n-b*(q+r))/z,(a*(q+r)-m*(d+r))/z)}
-   for(const [u,v] of list){const s=a*u+b*v-d-r,k=D*D-s*s;if(k>=0)for(const w of [-1,1])put(u-a*s-b*w*sqrt(k),v-b*s+a*w*sqrt(k))}
-  })
-  list.forEach(([u,v],i)=>{for(const [m,n] of list.slice(i+1)){const dx=m-u,dy=n-v,q=hypot(dx,dy),k=D*D-q*q/4;if(k>=0)for(const w of [-1,1])put((u+m)/2-dy/q*w*sqrt(k),(v+n)/2+dx/q*w*sqrt(k))}})
-  if(!found.length)break
-  list.push(found.sort((a,b)=>a[1]-b[1]||a[0]-b[0])[0])
- }
- return list
+// Cuts a convex outline: what stays has normal·p >= offset.
+const trim=(points,[a,b,d])=>points.flatMap(([x,y],i)=>{const [u,v]=points[(i+1)%points.length],p=a*x+b*y-d,q=a*u+b*v-d,out=p>=-1e-9?[[x,y]]:[];if(p*q<-1e-16)out.push([x+(u-x)*p/(p-q),y+(v-y)*p/(p-q)]);return out})
+const flip=([a,b,d])=>[-a,-b,-d]
+export const boards=Object.entries(sides).flatMap(([side,list])=>list.map(at=>{
+ const to=stands(side,at),cuts=[flip(above(side,at)),flip(below(side,at)),...to===undefined?[]:[above(side==='l'?'r':'l',to)]]
+ return {side,points:cuts.reduce(trim,[[0,0],[W,0],[W,H],[0,H]])}
+}))
+// Outlines of the bottles in metres from the foot up: [radius, height]. Real sizes: Bordeaux 300 × 76, Burgundy 300 × 82.
+export const shapes={
+ bordeaux:{r:.0375,tall:.300,cap:.236,label:[.052,.142],line:[[.030,0],[.036,.002],[.0375,.008],[.0375,.188],[.0365,.200],[.031,.212],[.022,.223],[.0163,.233],[.0145,.245],[.0140,.288],[.0140,.2895],[.0152,.2905],[.0152,.2985],[.0140,.300],[.0100,.300]]},
+ burgundy:{r:.041,tall:.300,cap:.238,label:[.045,.122],line:[[.032,0],[.039,.002],[.041,.008],[.041,.128],[.0400,.145],[.0360,.166],[.0295,.189],[.0225,.211],[.0172,.232],[.0148,.250],[.0143,.288],[.0143,.2895],[.0155,.2905],[.0155,.2985],[.0142,.300],[.0100,.300]]}
 }
-// Tiers from the bottom: does the big triangle stand on its point, what lies in it and in the halves: [kind, how much].
-const plan=[
- {down:false,big:['noir',5],left:['cream',9],right:['gold',3]},
- {down:true,big:['red',5],left:['gold',4],right:['dark',9]},
- {down:false,big:['cream',3],left:['red',3],right:['red',9]}
-]
-export const radius={red:.0375,gold:.0375,dark:.0375,noir:.041,cream:.041}
-rack.downs=plan.map(({down})=>down)
-export const bottles=plan.flatMap(({down,big:[kind,rows],left,right},k)=>{
- const y=rack.base+rack.step*k,put=(kind,cell)=>([u,v])=>({kind,cell:k+cell,x:rack.left+u,y:y+v})
- return [...big(radius[kind],down,rows).map(put(kind,'big')),...side(radius[left[0]],!down,left[1]).map(put(left[0],'left')),...side(radius[right[0]],!down,right[1]).map(([u,v])=>[width-u,v]).map(put(right[0],'right'))]
+// A bottle lies on a board along the front: its foot stands on the board that closes the cell, the neck looks up to the wall. Behind it lies one more.
+// side, where its board and the board under its foot meet the walls, what lies in front and behind.
+const cells=[['r',.106,-.091,'crimson','rosso'],['l',.376,.106,'noir','noir'],['r',.573,.376,'rosso','rosso'],['l',.843,1.040,'blanc','blanc'],['l',1.310,1.040,'crimson','rosso'],['r',1.507,1.310,'bordo','bordo']]
+export const kinds={rosso:'bordeaux',crimson:'bordeaux',bordo:'bordeaux',gold:'bordeaux',noir:'burgundy',blanc:'burgundy'}
+const first=rack.near-.035
+export const bottles=cells.flatMap(([side,at,end,...pair])=>{
+ const [a,b,d]=above(side,at),[m,n,e]=above(side==='l'?'r':'l',end)
+ return pair.map((kind,k)=>{const r=shapes[kinds[kind]].r;return {kind,side,x:m*e+a*(d+r),y:n*e+b*(d+r),z:first-r-k*(2*r+.004),size:1}})
 })
+// Two small bottles of 0.2 litres, 186 mm, stand at the bottom.
+for(const x of [.127,W-.0245])bottles.push({kind:'gold',side:'up',x,y:0,z:first-.030,size:.62})

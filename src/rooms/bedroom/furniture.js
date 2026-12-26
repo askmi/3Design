@@ -282,9 +282,9 @@ void main(){
  as('bed-balcony-door',()=>{
   const x=-.985,[a,b]=[3.576,4.415],h=2.282,f=(z0,z1,y0,y1,d=.07)=>box(x,x+d,y0,y1,z0,z1,black,'Балконная дверь спальни',.002)
   f(a,a+.045,.0005,h);f(b-.045,b,.0005,h);f(a+.045,b-.045,h-.045,h)
-  const door=hinge(x+.07,a+.048,()=>{const s=.066,l=a+.048,r=b-.048;for(const [z0,z1,y0,y1] of [[l,l+s,.008,h-.048],[r-s,r,.008,h-.048],[l+s,r-s,.008,.10],[l+s,r-s,h-.048-s,h-.048]])box(x+.012,x+.078,y0,y1,z0,z1,black,'Створка балконной двери',.002)
-   box(x+.040,x+.046,.10,h-.048-s,l+s,r-s,materials.pane,'Стекло балконной двери');box(x+.0785,x+.0845,1.00,1.145,r-.048,r-.020,black,'Накладка ручки',.0028);mesh(new T.CylinderGeometry(.0095,.0095,.030,28).rotateZ(pi/2),black,x+.099,1.095,r-.034,'Шток ручки');box(x+.106,x+.119,1.086,1.104,r-.155,r-.0245,black,'Ручка балконной двери',.0055);mesh(new T.CylinderGeometry(.0085,.0085,.0012,28).rotateZ(pi/2),steel,x+.0850,1.030,r-.034,'Личинка замка');for(const y of [.35,1.95])box(x+.076,x+.090,y,y+.085,l-.012,l+.006,black,'Петля балконной двери',.003)})
-  mechanism('bed-balcony-door',t=>{door.rotation.y=1.45*t},1.4);actions['bed-balcony-door']=()=>toggle('bed-balcony-door')
+  const door=hinge(x+.07,b-.048,()=>{const s=.066,l=a+.048,r=b-.048;for(const [z0,z1,y0,y1] of [[l,l+s,.008,h-.048],[r-s,r,.008,h-.048],[l+s,r-s,.008,.10],[l+s,r-s,h-.048-s,h-.048]])box(x+.012,x+.078,y0,y1,z0,z1,black,'Створка балконной двери',.002)
+   box(x+.040,x+.046,.10,h-.048-s,l+s,r-s,materials.pane,'Стекло балконной двери');box(x+.0785,x+.0845,1.00,1.145,l+.020,l+.048,black,'Накладка ручки',.0028);mesh(new T.CylinderGeometry(.0095,.0095,.030,28).rotateZ(pi/2),black,x+.099,1.095,l+.034,'Шток ручки');box(x+.106,x+.119,1.086,1.104,l+.0245,l+.155,black,'Ручка балконной двери',.0055);mesh(new T.CylinderGeometry(.0085,.0085,.0012,28).rotateZ(pi/2),steel,x+.0850,1.030,l+.034,'Личинка замка');for(const y of [.35,1.95])box(x+.076,x+.090,y,y+.085,r-.006,r+.012,black,'Петля балконной двери',.003)})
+  mechanism('bed-balcony-door',t=>{door.rotation.y=-1.45*t},1.4);actions['bed-balcony-door']=()=>toggle('bed-balcony-door')
  })
  await pause()
  as('bed-plant',()=>{

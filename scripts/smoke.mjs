@@ -628,6 +628,8 @@ async function phone(){
  const find=id=>p.evaluate(id=>{const seen=[];for(let y=60;y<innerHeight-60;y+=6)for(let x=10;x<innerWidth-10;x+=6)if(window.partAt(x,y)===id)seen.push([x,y]);return {count:seen.length,at:seen[seen.length>>1]}},id)
  // Two of the folding hooks in the hallway stand open from the start.
  const opened=()=>p.evaluate(()=>window.sceneState().open.filter(id=>!id.startsWith('hall-hook-'))),card=p.locator('#inspect'),close=card.getByRole('button',{name:'Закрыть'})
+ // A press goes to a point of the screen, so the eye must have stopped.
+ await p.evaluate(()=>window.settle())
  const washer=await find('washer')
  await hold(washer.at)
  assert.equal(await card.getAttribute('data-part'),'washer')
@@ -726,8 +728,9 @@ async function hallway(){
  const systemsClick=async()=>{await p.locator('#hall-systems-toggle').click();await p.waitForTimeout(150);await p.evaluate(()=>window.settle())}
  await systemsClick()
  assert.ok(await open()&&await list.isVisible());assert.equal(await list.locator('button').count(),37)
- const [x,y]=await p.evaluate(()=>window.deviceAt('QF14')),shot=()=>p.locator('canvas').first().screenshot(),plain=await shot()
+ const shot=()=>p.locator('canvas').first().screenshot(),plain=await shot()
  await list.locator('[data-device=QF14]').click();await p.waitForTimeout(200);assert.notDeepEqual(await shot(),plain,'Линия не выделена на щитке')
+ const [x,y]=await p.evaluate(()=>{window.settle();return window.deviceAt('QF14')})
  await p.mouse.click(x,y);const card=p.locator('#inspect');await card.waitFor()
  for(const text of ['QF14','Линия 13: Посудомойка','MC116A'])assert.ok((await card.innerText()).includes(text),'В карточке автомата нет: '+text)
  assert.match(await card.locator('a').getAttribute('href'),/^https:\/\/hager\.com/);assert.ok(await card.locator('img').count())
@@ -798,7 +801,34 @@ async function bedroom(){
  assert.match(await card.locator('a').first().getAttribute('href'),/^https:\/\/www\.cosentino\.com/)
  // Walls, the bed and the wardrobe stop the visitor.
  const walk=async(from,to)=>{await p.evaluate(v=>window.stand(...v),[...from,...to]);await p.keyboard.down('w');await p.waitForTimeout(2000);await p.keyboard.up('w');await p.evaluate(()=>window.settle());return p.evaluate(()=>window.stand())}
- let at=await walk([-.3,1.5,5.2],[-.3,1.5,9]);assert.ok(at[2]>6.4&&at[2]<7.1,'Не дошли до окна: '+at)
+ // From every view of the bottom menu all four arrows on the screen lead somewhere.
+ for(const name of ['Спальня • Кровать','Спальня • Шкаф','Спальня • Окно'])for(const k of 'wsad'){
+  await p.locator(`#hall-views [data-view="${name}"]`).click();await p.evaluate(()=>window.settle())
+  const from=await p.evaluate(()=>window.stand());await p.locator(`[data-k=${k}]`).hover();await p.mouse.down();await p.waitForTimeout(400);await p.mouse.up()
+  const to=await p.evaluate(()=>window.stand());assert.ok(Math.hypot(to[0]-from[0],to[2]-from[2])>.08,`${name}: стрелка ${k} не ведёт никуда`)
+ }
+ // The whole flat as a model: from both rooms, turned, clicked, and back to walking.
+ const seen=()=>p.evaluate(()=>{let n=0;window.hallwayRoot().traverseVisible(()=>n++);return n}),picture=()=>p.locator('canvas').first().screenshot()
+ for(const from of ['Коридор • Коридор','Спальня • Кровать']){
+  const go=name=>menu.locator(`[data-view="${name}"]`).click();await go(from);await p.evaluate(()=>window.settle());const before=await seen()
+  for(const name of ['Квартира • 3D-план','Квартира • Сверху']){
+   await go(name);await p.evaluate(()=>window.settle());assert.equal(await menu.locator('.on').getAttribute('data-view'),name)
+   assert.match(await p.locator('header').innerText(),/КВАРТИРА/i);assert.equal(await p.locator('#cross').isVisible(),false,'Стрелки ходьбы на плане')
+   const {width,height}=p.viewportSize(),first=await picture();await p.mouse.move(width/2,height/2);await p.mouse.down();await p.mouse.move(width/2+90,height/2+30,{steps:4});await p.mouse.up();await p.waitForTimeout(150)
+   assert.ok(!first.equals(await picture()),name+': перетаскивание не меняет кадр');await go(name);await p.evaluate(()=>window.settle())
+   // A click on the wardrobe that is seen from here opens it, the next one closes it.
+   const id=name.endsWith('Сверху')?'hall-bedroom-door':'hall-wardrobe',spot=()=>p.evaluate(id=>{for(let y=60;y<innerHeight-60;y+=3)for(let x=10;x<innerWidth-10;x+=3)if(window.partAt(x,y)===id)return [x,y]},id)
+   const at=await spot();assert.ok(at,`${name}: не видно ${id}`);await p.mouse.click(...at);await p.evaluate(()=>window.settle())
+   assert.ok((await p.evaluate(()=>window.sceneState().open)).some(o=>o.startsWith(id)),`${name}: нажатие не открыло ${id}`)
+   await p.evaluate(id=>{if(window.sceneState().open.includes(id))window.act(id);window.settle()},id)
+  }
+  await go(from);await p.evaluate(()=>window.settle());assert.equal(await seen(),before,'После плана в комнате пропали или остались лишние предметы')
+  assert.equal(await p.locator('#cross').isVisible(),true)
+  const start=await p.evaluate(()=>window.stand());await p.keyboard.down('w');await p.waitForTimeout(500);await p.keyboard.up('w');const end=await p.evaluate(()=>window.stand());assert.ok(Math.hypot(end[0]-start[0],end[2]-start[2])>.08,'После плана не пойти из '+from)
+ }
+ // A place too close to a wall never holds anybody.
+ let at=await walk([-.90,1.5,7.05],[2,1.5,4.5]);assert.ok(at[0]>-.6,'Застряли у стены: '+at)
+ at=await walk([-.3,1.5,5.2],[-.3,1.5,9]);assert.ok(at[2]>6.4&&at[2]<7.1,'Не дошли до окна: '+at)
  at=await walk([-.3,1.5,5],[3,1.5,5]);assert.ok(at[0]<.3,'Прошли сквозь кровать: '+at)
  at=await walk([1,1.5,3.9],[1,1.5,0]);assert.ok(at[2]>3.65,'Прошли сквозь шкаф: '+at)
  await p.close()
