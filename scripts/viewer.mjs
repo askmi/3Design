@@ -5,7 +5,7 @@ import path from 'node:path'
 import * as esbuild from 'esbuild'
 import {emit,lossless,model,picture,print,folder,site} from './assets.mjs'
 import {loadMaterials,loadObjects,samplePath} from './materials.mjs'
-const livingFiles={sofa:'models/living/sofa.bin',appliances:'models/living/appliances.bin',stone:'textures/living/piatra-grey.webp',porcelain:'textures/living/porcelain.webp',screen:'textures/living/screen.webp',splitShape:'models/living/tvwall.bin',splitColor:'textures/living/stone-color.webp',splitNormal:'textures/living/stone-normal.webp'}
+const livingFiles={sofa:'models/living/sofa.bin',appliances:'models/living/appliances.bin',chair:'models/living/chair.bin',armchair:'models/living/armchair.bin',stone:'textures/living/piatra-grey.webp',porcelain:'textures/living/porcelain.webp',screen:'textures/living/screen.webp',splitShape:'models/living/tvwall.bin',splitColor:'textures/living/stone-color.webp',splitNormal:'textures/living/stone-normal.webp'}
 const read=file=>fs.readFileSync(file,'utf8'),source='src/rooms/bathroom/',textures='assets/textures/bathroom/'
 export async function buildViewer({standalone=false,out=site}={}){
  const add=async(name,data)=>{const url=emit(name,await data,{inline:standalone});return standalone?url:'../'+url}

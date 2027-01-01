@@ -746,8 +746,8 @@ async function hallway(){
  // Each folding hook opens and folds by itself, two are open from the start.
  const hooks=()=>p.evaluate(()=>window.sceneState().open.filter(id=>id.startsWith('hall-hook-')).sort())
  const press=n=>p.evaluate(n=>{window.act('hall-hooks','Крючок '+n);window.settle()},n)
- assert.deepEqual(await hooks(),['hall-hook-1','hall-hook-5']);await press(2);assert.deepEqual(await hooks(),['hall-hook-1','hall-hook-2','hall-hook-5'])
- await press(2);await press(1);assert.deepEqual(await hooks(),['hall-hook-5']);await press(1)
+ assert.deepEqual(await hooks(),[],'Крючки выступают из стены');await press(2);assert.deepEqual(await hooks(),['hall-hook-2'])
+ await press(1);await press(2);assert.deepEqual(await hooks(),['hall-hook-1']);await press(1)
  const open=()=>p.evaluate(()=>window.sceneState().open.includes('hall-panel')),list=p.locator('#hall-systems')
  // The browser reports the change of a list a moment later.
  const systemsClick=async()=>{await p.locator('#hall-systems-toggle').click();await p.waitForTimeout(150);await p.evaluate(()=>window.settle())}
@@ -876,7 +876,7 @@ async function living(){
  const p=await room();await p.waitForFunction(()=>window.hallReady)
  const loaded=()=>p.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).filter(f=>/^living-/.test(f)))
  assert.deepEqual(await loaded(),[],'Гостиная грузится вместе с ванной')
- await enter(p,'hall');await p.waitForFunction(()=>window.livingReady&&window.bedroomReady);await p.evaluate(()=>window.settle());assert.equal((await loaded()).length,8)
+ await enter(p,'hall');await p.waitForFunction(()=>window.livingReady&&window.bedroomReady);await p.evaluate(()=>window.settle());assert.equal((await loaded()).length,10)
  const menu=p.locator('#hall-views'),settle=()=>p.evaluate(()=>window.settle()),act=id=>p.evaluate(id=>{window.act(id);window.settle()},id),opened=()=>p.evaluate(()=>window.sceneState().open),stand=v=>p.evaluate(v=>window.stand(...v),v),flat=()=>p.evaluate(`(${overlaps})(window.hallwayRoot())`)
  const go=async name=>{await visit(p,name);await settle()},names=()=>p.evaluate(()=>[...new Set(window.partNames())].filter(id=>/^(kit|liv)-/.test(id)))
  // One row of views on a laptop.
@@ -903,7 +903,7 @@ async function living(){
  await p.locator('#wood-toggle').click();await p.locator('#picker button[aria-pressed=false], #wood-picker button[aria-pressed=false]').first().click();await p.waitForFunction(old=>{let now;window.hallwayRoot().traverse(o=>{if(o.name==='Холодильник • фасад')now=o.material.map.uuid});return now!==old},before[0]);await p.keyboard.press('Escape')
  // All that opens stands open together and nothing shares a plane; the drawer under the sink answers the foot sensor too.
  // Behind the front under the hob two drawers go by themselves; of the two shelves over the oven only one is out at a time.
- const doors=(await names()).filter(id=>/^kit-(drawer|dishwasher|bin|oven|niche|coffee|ninja|robot|column|fridge|upper-|top-)/.test(id)).sort((a,b)=>/cutlery|plates|coffee|ninja/.test(a)-/cutlery|plates|coffee|ninja/.test(b));assert.equal(doors.length,21)
+ const doors=(await names()).filter(id=>/^kit-(drawer|dishwasher|bin|oven|niche|coffee|ninja|robot|column|fridge|freezer|upper-|top-)/.test(id)).sort((a,b)=>/cutlery|plates|coffee|ninja/.test(a)-/cutlery|plates|coffee|ninja/.test(b));assert.equal(doors.length,22)
  for(const id of doors){await act(id);assert.ok((await opened()).includes(id),'Не открылось: '+id)}
  assert.ok(!(await opened()).includes('kit-coffee'),'Обе полки ниши выдвинуты сразу')
  assert.deepEqual(await flat(),[],'При открытой кухне грани рябят')
@@ -911,22 +911,22 @@ async function living(){
  // An inner drawer and a shelf bring out what stands before them, and go back together with it.
  for(const [inner,outer] of [['kit-drawer-plates','kit-drawer-pots'],['kit-coffee','kit-niche']]){await act(inner);const now=await opened();assert.ok(now.includes(inner)&&now.includes(outer),'Не открылось вместе: '+inner);await act(outer);assert.deepEqual((await opened()).filter(id=>/^kit-/.test(id)),[],'Осталось открытым: '+inner)}
  await act('kit-sensor');assert.ok((await opened()).includes('kit-bin'),'Датчик не открыл ящик под мойкой')
- // The table: 1200 × 800 closed, 1800 × 800 open. The halves part evenly from the middle, the leaf between them lies flush.
+ // The table: ø 1250 closed, 1750 × 1250 open. The halves part evenly from the middle, the one-piece leaf between them lies flush.
  const box=names=>p.evaluate(names=>{const out={};window.hallwayRoot().updateMatrixWorld(true);window.hallwayRoot().traverseVisible(o=>{if(!o.isMesh||!names.some(n=>o.name===n))return;const {position:a}=o.geometry.attributes,e=o.matrixWorld.elements,b=out[o.name]??=[9,-9,9,-9,9,-9];for(let i=0;i<a.count;i++){const [x,y,z]=[a.getX(i),a.getY(i),a.getZ(i)];for(const k of [0,1,2]){const v=e[k]*x+e[4+k]*y+e[8+k]*z+e[12+k];b[2*k]=Math.min(b[2*k],v);b[2*k+1]=Math.max(b[2*k+1],v)}}});return out},names)
- const tops=['Крышка левая','Крышка правая','Вставка A','Вставка B'],near=(a,b,d=.002)=>Math.abs(a-b)<d
- let t=await box(tops);const mid=(t[tops[0]][0]+t[tops[1]][1])/2;assert.ok(near(t[tops[1]][1]-t[tops[0]][0],1.2)&&near(t[tops[0]][1],t[tops[1]][0])&&!t['Вставка B'],'Сложенный стол: '+JSON.stringify(t))
+ const tops=['Крышка левая','Крышка правая','Вставка цельная'],near=(a,b,d=.002)=>Math.abs(a-b)<d
+ let t=await box(tops);const mid=(t[tops[0]][0]+t[tops[1]][1])/2;assert.ok(near(t[tops[1]][1]-t[tops[0]][0],1.25)&&near(t[tops[0]][1],t[tops[1]][0])&&!t[tops[2]],'Сложенный стол: '+JSON.stringify(t))
  await act('liv-table');assert.deepEqual(await flat(),[],'При разложенном столе грани рябят')
- t=await box(tops);{const [l,r,a,c]=tops.map(n=>t[n]);assert.ok(near(r[1]-l[0],1.8)&&near((l[0]+r[1])/2,mid)&&near(a[0],l[1])&&near(c[0],a[1])&&near(r[0],c[1])&&[r,a,c].every(q=>near(q[3],l[3])),'Разложенный стол: '+JSON.stringify(t))}
+ t=await box(tops);{const [l,r,a]=tops.map(n=>t[n]);assert.ok(near(r[1]-l[0],1.75)&&near((l[0]+r[1])/2,mid)&&near(a[1]-a[0],.5)&&near(a[5]-a[4],1.25)&&near(a[0],l[1])&&near(r[0],a[1])&&[r,a].every(q=>near(q[3],l[3])),'Разложенный стол: '+JSON.stringify(t))}
  // Each chair apart from its neighbour, from the drawer of the sink and from the open door of the dishwasher, with the table open and closed.
- const clear=async state=>{await act('kit-dishwasher');const g=await p.evaluate(()=>{const root=window.hallwayRoot(),out={};root.updateMatrixWorld(true);root.traverseVisible(o=>{if(!o.isMesh)return;const key=/Violin/.test(o.name)&&/^Стул \d$/.test(o.parent.name)?o.parent.name:['Ящик под мойкой • фасад','Посудомойка • фасад'].includes(o.name)?o.name:null;if(!key)return;const {position:a}=o.geometry.attributes,e=o.matrixWorld.elements,b=out[key]??=[9,-9,9,-9];for(let i=0;i<a.count;i++)[0,2].forEach((k,n)=>{const v=e[k]*a.getX(i)+e[4+k]*a.getY(i)+e[8+k]*a.getZ(i)+e[12+k];b[2*n]=Math.min(b[2*n],v);b[2*n+1]=Math.max(b[2*n+1],v)})});return out}),apart=(a,b)=>Math.max(g[a][0]-g[b][1],g[b][0]-g[a][1],g[a][2]-g[b][3],g[b][2]-g[a][3])
+ const clear=async state=>{await act('kit-dishwasher');const g=await p.evaluate(()=>{const root=window.hallwayRoot(),out={};root.updateMatrixWorld(true);root.traverseVisible(o=>{if(!o.isMesh)return;const key=/Neva/.test(o.name)&&/^Стул \d$/.test(o.parent.name)?o.parent.name:['Ящик под мойкой • фасад','Посудомойка • фасад'].includes(o.name)?o.name:null;if(!key)return;const {position:a}=o.geometry.attributes,e=o.matrixWorld.elements,b=out[key]??=[9,-9,9,-9];for(let i=0;i<a.count;i++)[0,2].forEach((k,n)=>{const v=e[k]*a.getX(i)+e[4+k]*a.getY(i)+e[8+k]*a.getZ(i)+e[12+k];b[2*n]=Math.min(b[2*n],v);b[2*n+1]=Math.max(b[2*n+1],v)})});return out}),apart=(a,b)=>Math.max(g[a][0]-g[b][1],g[b][0]-g[a][1],g[a][2]-g[b][3],g[b][2]-g[a][3])
   for(const [a,b,d] of [['Стул 1','Стул 2',.06],['Стул 1','Ящик под мойкой • фасад',.03],['Стул 2','Ящик под мойкой • фасад',.03],['Стул 1','Посудомойка • фасад',.03]])assert.ok(apart(a,b)>=d,`${state}: ${a} и ${b}, зазор ${apart(a,b).toFixed(3)}`);await act('kit-dishwasher')}
  await clear('Стол разложен');await act('liv-table');await clear('Стол сложен');await act('kit-sensor')
- // The fridge: one front from the plinth to the upper row. The tap fits under the wall cabinets.
- {const q=await p.evaluate(()=>{const s={};window.hallwayRoot().traverse(o=>{if(!o.isMesh)return;const k=o.name==='Холодильник • фасад'?'fridge':/^Omoikiri Kanto/.test(o.name)?'tap':null;if(!k)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox,y=o.getWorldPosition(o.position.clone()).y,v=s[k]??=[9,-9];v[0]=Math.min(v[0],b.min.y+y);v[1]=Math.max(v[1],b.max.y+y)});return s});assert.ok(near(q.fridge[0],.103)&&near(q.fridge[1],2.2485),'Фасад холодильника: '+q.fridge);assert.ok(near(q.tap[1],1.495,.003)&&near(q.tap[0],1),'Смеситель: '+q.tap)}
+ // The fridge: two fronts parted by the grip at the worktop. The tap fits under the wall cabinets.
+ {const q=await p.evaluate(()=>{const s={};window.hallwayRoot().traverse(o=>{if(!o.isMesh)return;const k=o.name==='Холодильник • фасад'?'fridge':o.name==='Морозилка • фасад'?'freezer':/^Omoikiri Kanto/.test(o.name)?'tap':null;if(!k)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox,y=o.getWorldPosition(o.position.clone()).y,v=s[k]??=[9,-9];v[0]=Math.min(v[0],b.min.y+y);v[1]=Math.max(v[1],b.max.y+y)});return s});assert.ok(near(q.freezer[0],.103)&&near(q.freezer[1],.938)&&near(q.fridge[0],.9775)&&near(q.fridge[1],2.2485),'Фасады холодильника: '+q.freezer+' '+q.fridge);assert.ok(near(q.tap[1],1.495,.003)&&near(q.tap[0],1),'Смеситель: '+q.tap)}
  // The air conditioner hangs in front of the shelves with the free space its manual asks for: 30 mm over it, 50 at the sides, nothing below within 500.
  {const q=await p.evaluate(()=>{const b=[9,-9,9,-9,9,-9],under=[];const root=window.hallwayRoot(),each=f=>root.traverseVisible(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();f(o,o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld))});each((o,g)=>{if(/кондиционера$/i.test(o.name))[g.min.x,g.max.x,g.min.y,g.max.y,g.min.z,g.max.z].forEach((v,i)=>b[i]=i%2?Math.max(b[i],v):Math.min(b[i],v))})
    each((o,g)=>{if(!/ондиционер|кондиционера/i.test(o.name)&&g.max.y<b[2]+.01&&g.max.y>b[2]-.5&&g.max.z>-1.39&&g.min.z<b[5]&&g.max.x>b[0]&&g.min.x<b[1]&&g.max.x-g.min.x<3)under.push(o.name)});return {b,under}})
-  const [x0,x1,y0,y1,z0,z1]=q.b;assert.ok(near(x1-x0,.798,.004)&&near(y1-y0,.295,.008)&&near(z1-z0,.189,.004)&&2.6-y1>.03&&x0+5.01>.05&&-3.773-x1>.05,'Кондиционер: '+JSON.stringify(q.b));assert.deepEqual(q.under,[],'Под кондиционером преграда')}
+  const [x0,x1,y0,y1,z0,z1]=q.b;assert.ok(near(x1-x0,.820,.004)&&near(y1-y0,.299,.008)&&near(z1-z0,.215,.004)&&2.6-y1>.03&&x0+5.01>.05&&-3.773-x1>.05,'Кондиционер: '+JSON.stringify(q.b));assert.deepEqual(q.under,[],'Под кондиционером преграда')}
  await act('liv-ac');assert.ok((await opened()).includes('liv-ac'),'Кондиционер не включился');await act('liv-ac')
  // A click on the television turns the picture off and on.
  const picture=()=>p.evaluate(()=>{let on;window.hallwayRoot().traverse(o=>{if(o.name==='Экран телевизора')on=o.visible});return on}),press=async id=>{const at=await p.evaluate(id=>{for(let y=80;y<innerHeight-90;y+=6)for(let x=10;x<innerWidth-10;x+=6)if([[0,0],[8,0],[0,8],[-8,0],[0,-8]].every(([a,b])=>window.partAt(x+a,y+b)===id))return [x,y]},id);assert.ok(at,'Не видно '+id);await p.mouse.click(...at);await settle()}

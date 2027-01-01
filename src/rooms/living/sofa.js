@@ -1,4 +1,4 @@
-// The sofa along the wall, the chaise at the window: MONONOVA Franke, 2400 mm, in light grey rogozhka. The mesh: scripts/blender/living_soft.py.
+// The sofa along the wall, the chaise at the window: MONONOVA Franke, 2700 mm, in light grey rogozhka. The mesh: scripts/blender/living_soft.py.
 import * as T from 'three'
 import {chance} from '../soft.js'
 
@@ -49,6 +49,9 @@ const fragment=[['#include <normal_fragment_maps>',`{
  float grain=sofaNoise(lie*420.+5.);
  float t=1.+.80*(s.b-.5)+.10*(grain-.5);
  diffuseColor.rgb*=t*(.70+.38*s.a);
+ // Where the two seat modules meet (x -3.866) there is a narrow dark gap with a soft shadow, the piping inside it included.
+ float joint=abs(hallPos.x+3.866),low=step(hallPos.y,.47)*step(hallPos.z,-.385);
+ diffuseColor.rgb*=1.-low*(.72*exp(-pow(joint/.008,2.))+.34*exp(-pow(joint/.034,2.)));
  vec2 ea=a.rg*2.-1.,eb=b.rg*2.-1.,ec=c.rg*2.-1.;
  vec3 bump=(vec3(0.,ea.y,ea.x)*w.x+vec3(eb.x,0.,eb.y)*w.y+vec3(ec.x,ec.y,0.)*w.z)*.48;
  bump+=(vec3(sofaNoise(lie*380.),sofaNoise(lie*380.+19.),sofaNoise(lie*380.+43.))-.5)*.08;
@@ -64,9 +67,9 @@ export function sofa({mesh,as,blocks,make,shade,sofa}){
  // --- the sofa along the wall, the chaise at the window ---
  as('liv-sofa',()=>{
   for(const {name,geometry} of sofa){const [material,label]=skin[name];mesh(geometry,material,0,0,0,label)}
-  // The plinth stands 16 mm off the floor: almost black right under it, a soft halo around. The chaise comes out to z .26, the other half to -.27.
-  for(const [x0,x1,z1] of [[-4.69,-3.65,.24],[-3.65,-2.32,-.29]]){shade(x0+.08,x1-.08,-1.34,z1-.08,.07,.62);shade(x0+.05,x1-.05,-1.36,z1-.05,.24,.40)}
+  // The plinth stands 16 mm off the floor: almost black right under it, a soft halo around. The chaise comes out to z -.09, the other half to -.39.
+  for(const [x0,x1,z1] of [[-4.98,-3.87,-.12],[-3.87,-2.32,-.41]]){shade(x0+.08,x1-.08,-1.34,z1-.08,.07,.62);shade(x0+.05,x1-.05,-1.36,z1-.05,.24,.40)}
  })
  // The way out of it leads into the room only, so its sides at the glass and at the wall lie far away. To the kitchen fronts 650 mm are left.
- blocks.push([-9,-2.301+.24,-9,-.265+.24],[-9,-3.63+.24,-9,.264+.24])
+ blocks.push([-9,-2.301+.24,-9,-.39+.24],[-9,-3.866+.24,-9,-.09+.24])
 }

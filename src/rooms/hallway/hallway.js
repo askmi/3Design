@@ -18,7 +18,7 @@ const pi=Math.PI,V=T.Vector3
 const west=2.419,east=1.0755,front=-.687,back=2.897,top=2.6,wardrobe=1.94,bend=.33,kitchen=-1.053,doorTop=2.283
 // The floors meet under the middle of a closed leaf: with the stone of the bathroom at joint1, with the balcony at sash.
 const joint1=1.0458,sash=2.948
-const entry=[1.301,2.289],bath=[.097,.803],slats=[-.217,.473],glass=[.473,1.473],panel=[-.6035,-.3005,1.1885,1.8115],niche=[.86,1.10],shoes=[.022,.372],bedroom=[-.743,.057],balcony=[-2.032,-1.182],closet=1.319
+const entry=[1.301,2.289],bath=[.097,.803],slats=[-.217,.473],glass=[.473,1.473],panel=[-.6035,-.3005,1.1885,1.8115],niche=[.86,1.10],shoes=[.003,.372],bedroom=[-.743,.057],balcony=[-2.032,-1.182],closet=1.319
 
 export async function buildHallway({renderer,scene,files,texture,parts,mechanism,mechanisms,actions,toggle,bathDoor,wood,bathroomMirror}){
  const [loomMap,mapleMap,viewMap]=await Promise.all([files.loom,files.maple,files.view].map(texture))
@@ -268,12 +268,12 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  })
 
  let devices=new Map(),face,frames,smoked
- // --- opposite wall: switchboard, slats with hooks and a niche, mirror ---
- tiles('z',west,-1,front,back,[[panel[0]-.003,panel[1]+.003,panel[2]-.003,panel[3]+.003],[slats[0],slats[1],-1,top+1]],{first:glass[1]})
+ // --- opposite wall: switchboard, slats with hooks and a niche, mirror. All of it lies in one plane with the tile, nothing stands out ---
+ tiles('z',west,-1,front,back,[[panel[0]-.003,panel[1]+.003,panel[2]-.003,panel[3]+.003],[slats[0],glass[1],-1,top+1],[front-1,slats[1],-1,shoes[1]+.0125]],{first:glass[1]})
  as('hall-panel',()=>{
   const [a,b,c,e]=panel
   if(board.buildPanel){
-   const {group,parts:list,open:swing,shade}=board.buildPanel(T);group.position.set(west,(c+e)/2,(a+b)/2);group.rotation.y=-pi/2;root.add(group)
+   const {group,parts:list,open:swing,shade}=board.buildPanel(T);group.position.set(west+.0125,(c+e)/2,(a+b)/2);group.rotation.y=-pi/2;root.add(group)
    group.traverse(o=>{
     if(!o.isMesh&&!o.isInstancedMesh)return
     parts.set(o,'hall-panel');for(const m of [o.material].flat())if(m.name==='Стекло щитка')smoked=m
@@ -297,48 +297,50 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   geometry.setAttribute('color',new T.BufferAttribute(color,3));return geometry
  }
  as('hall-slats',()=>{
-  const [a,b]=slats,rim=.006,face=west-.030,cloth=west-.008,count=16,pitch=.043,first=(a+b)/2-pitch*(count-1)/2,wall=.012,gap=.003,foot=.010
-  for(const [z0,z1] of [[a,a+rim],[b-rim,b]])box(face-.001,west+.002,foot,top,z0,z1,metal,'Боковой профиль')
-  box(west-.004,west+.002,0,foot,a,b,seam,'Теневой зазор')
-  for(const [y0,y1] of [[shoes[1]+wall,niche[0]-wall],[niche[1]+wall,top]])box(cloth,west+.002,y0,y1,a+rim,b-rim,felt,'Войлок')
+  const [a,b]=slats,rim=.006,face=west,cloth=west+.022,count=16,pitch=.043,first=(a+b)/2-pitch*(count-1)/2,wall=.012,gap=.003
+  box(face,cloth+.010,shoes[1]+wall,top,a,a+rim,metal,'Боковой профиль');box(face,cloth+.010,0,top,b-rim,b,metal,'Боковой профиль')
+  for(const [y0,y1] of [[shoes[1]+wall,niche[0]-wall],[niche[1]+wall,top]])box(cloth,cloth+.010,y0,y1,a+rim,b-rim,felt,'Войлок')
   const at=i=>first+pitch*i,random=i=>Math.abs(Math.sin(i*12.9898+4.1)*43758.5453)%1,turn=new T.Matrix4().makeBasis(new V(0,0,1),new V(-1,0,0),new V(0,-1,0))
   const section=new T.Shape([[-.015,0],[.015,0],[.015,.0205],[.0135,.022],[-.0135,.022],[-.015,.0205]].map(q=>new T.Vector2(...q))),list=[],hooks=[[1,1.72],[7,1.72],[13,1.72],[4,1.50],[10,1.50]]
-  const cut=new T.Shape([[-.015,0],[.015,0],[.015,.0205],[.0135,.022],[.0108,.022],[.0108,.017],[-.0108,.017],[-.0108,.022],[-.0135,.022],[-.015,.0205]].map(q=>new T.Vector2(...q)))
+  const cut=new T.Shape([[-.015,0],[.015,0],[.015,.0205],[.0135,.022],[.0108,.022],[.0108,.0125],[-.0108,.0125],[-.0108,.022],[-.0135,.022],[-.015,.0205]].map(q=>new T.Vector2(...q)))
   for(let i=0;i<count;i++)for(const [y0,y1] of [[shoes[1]+wall+gap,niche[0]-wall-gap],[niche[1]+wall+gap,top]])
   {
-   // A slat with a hook has a pocket 5 mm deep for it.
+   // A slat with a hook has a pocket 9.5 mm deep for it.
    const hook=hooks.find(([k,y])=>k===i&&y>y0&&y<y1),cuts=hook?[[y0,hook[1]-.0275,section],[hook[1]-.0275,hook[1]+.0275,cut],[hook[1]+.0275,y1,section]]:[[y0,y1,section]]
    for(const [from,to,shape] of cuts)list.push(grain(new T.ExtrudeGeometry(shape,{depth:to-from,bevelEnabled:false}).applyMatrix4(turn).translate(cloth,to,at(i)),'y',random(i)*3.1,random(i+40)*2.3,.88+.22*random(i+80)))
   }
   mesh(mergeGeometries(list),oak,0,0,0,'Рейки')
-  // Two boxes, one at the height of a hand and one on the floor for shoes. Four boards mitred at the corners, the channel of the light runs through the upper one.
-  const z0=a+rim,z1=b-rim,deep=face+.120,slot=[face+.012,face+.026],wood=[],[l,r]=[z0+wall,z1-wall],channel=new T.MeshBasicMaterial({color:0x070707,name:'Чёрный профиль ниши'}) // its ends go into the mitred sides
+  // Two boxes. One at the height of a hand: four boards mitred at the corners, the channel of the light runs through the upper one.
+  // One on the floor for shoes, from the wall of the entrance door to the mirror, without a light: its bottom is the tray.
+  const z1=b-rim,deep=face+.118,slot=[face+.012,face+.026],wood=[],r=z1-wall,channel=new T.MeshBasicMaterial({color:0x070707,name:'Чёрный профиль ниши'}) // its ends go into the mitred sides
   const board=(corners,x0,x1,along,k)=>{
    const edge=.0003,geometry=new T.ExtrudeGeometry(new T.Shape(corners.map(q=>new T.Vector2(...q))),{depth:x1-x0-2*edge,bevelSize:edge,bevelOffset:-edge,bevelThickness:edge,bevelSegments:1})
    wood.push(grain(geometry.rotateY(-pi/2).translate(x1-edge,0,0),along,random(k)*2.7,random(k+9)*1.9,.96+.1*random(k+5)))
   }
-  for(const [c,e] of [niche,shoes]){
-  const y0=c-wall,y1=e+wall,upper=[[z0+wall,e],[z1-wall,e],[z1,y1],[z0,y1]],end=deep+wall
-  board([[z0,y0],[z1,y0],[z1-wall,c],[z0+wall,c]],face,end,'z',3);board([[z0,y0],[z0+wall,c],[z0+wall,e],[z0,y1]],face,end,'y',5);board([[z1,y0],[z1,y1],[z1-wall,e],[z1-wall,c]],face,end,'y',7)
-  board(upper,face,slot[0],'z',11);board(upper,slot[1],end,'z',11)
-  wood.push(grain(new T.BoxGeometry(.01,e-c,z1-z0-2*wall).toNonIndexed().translate(deep+.005,(c+e)/2,(z0+z1)/2),'y',1.3,.4,.98))
-  box(slot[0],slot[0]+.001,e,y1,l-.010,r+.010,channel);box(slot[1]-.001,slot[1],e,y1,l-.010,r+.010,channel);box(slot[0]+.001,slot[1]-.001,e+.004,y1-.004,l-.006,r+.006,tape,'Рассеиватель ниши');box(slot[0]+.001,slot[1]-.001,y1-.004,y1,l-.010,r+.010,channel)
+  for(const [c,e,z0,low] of [[...niche,a+rim,false],[...shoes,front+.0015,true]]){
+   const y0=low?.0005:c-wall,y1=e+wall,end=deep+wall,l=z0+wall,upper=[[l,e],[r,e],[z1,y1],[z0,y1]],at=low?y0:c
+   if(!low)board([[z0,y0],[z1,y0],[r,c],[l,c]],face,end,'z',3)
+   board([[z0,y0],[l,at],[l,e],[z0,y1]],face,end,'y',5);board([[z1,y0],[z1,y1],[r,e],[r,at]],face,end,'y',7)
+   if(low)board(upper,face,end,'z',11);else{board(upper,face,slot[0],'z',11);board(upper,slot[1],end,'z',11)}
+   wood.push(grain(new T.BoxGeometry(.01,e-at,z1-z0-2*wall).toNonIndexed().translate(deep+.005,(at+e)/2,(z0+z1)/2),'y',1.3,.4,.98))
+   if(low)continue
+   box(slot[0],slot[0]+.001,e,y1,l-.010,r+.010,channel);box(slot[1]-.001,slot[1],e,y1,l-.010,r+.010,channel);box(slot[0]+.001,slot[1]-.001,e+.004,y1-.004,l-.006,r+.006,tape,'Рассеиватель ниши');box(slot[0]+.001,slot[1]-.001,y1-.004,y1,l-.010,r+.010,channel)
   }
   mesh(mergeGeometries(wood),oak,0,0,0,'Короб ниши')
-  as('hall-shoes',()=>buildShoes({kit,mesh,box,inside,metal,c:shoes[0],face,deep,l,r}))
+  as('hall-shoes',()=>buildShoes({kit,mesh,box,inside,metal,c:shoes[0],face,deep,l:front+.0015+wall,r}))
   as('hall-hooks',()=>{
-   // Sugatsune NF-45D-BL by the drawing of the maker: an arm 53 × 20 mm turns down by 45° on a body 45 × 19 mm. Here the body sits 5 mm deep in the slat, the arm stands 4 mm out of it.
+   // Sugatsune NF-45D-BL by the drawing of the maker: an arm 53 × 20 mm turns down by 45° on a body 45 × 19 mm. Here both sit in a pocket of the slat, a folded arm lies in the plane of the wall.
    hooks.forEach(([i,y],k)=>{
-    const id='hall-hook-'+(k+1),z=at(i),floor=face+.005,low=y-.0265,axis=[floor-.0022,low+.0035]
+    const id='hall-hook-'+(k+1),z=at(i),floor=face+.0095,low=y-.0265,axis=[floor-.0022,low+.0035]
     box(floor-.0045,floor-.0002,low+.001,low+.045,z-.0095,z+.0095,black,'Крючок • корпус',.0009)
     // Under the arm: the screw and the slot of the cover.
     mesh(new T.CylinderGeometry(.0034,.0034,.0008,20).rotateZ(pi/2),steel,floor-.0047,low+.0375,z);box(floor-.0058,floor-.0040,low+.012,low+.029,z-.0045,z+.0045,seam)
     const arm=new T.Group();arm.position.set(axis[0],axis[1],z);g.add(arm);const outer=g;g=arm
-    const plate=mesh(new RoundedBoxGeometry(.0030,.053,.020,3,.0009),black,face-.0025-axis[0],y-axis[1],0,'Крючок '+(k+1));box(-.0052,.0008,-.0028,.0032,-.0085,.0085,black,'Крючок • ось',.0012)
+    const plate=mesh(new RoundedBoxGeometry(.0030,.053,.020,3,.0009),black,face+.0020-axis[0],y-axis[1],0,'Крючок '+(k+1));box(-.0052,.0008,-.0028,.0032,-.0085,.0085,black,'Крючок • ось',.0012)
     // The rib that holds a loop.
-    const rib=mesh(new T.CapsuleGeometry(.0013,.010,4,10).rotateX(pi/2),black,face-.0008-axis[0],y+.0215-axis[1],0,'Крючок • упор');g=outer
+    const rib=mesh(new T.CapsuleGeometry(.0013,.010,4,10).rotateX(pi/2),black,face+.0037-axis[0],y+.0215-axis[1],0,'Крючок • упор');g=outer
     for(const o of [plate,rib,...arm.children])o.userData.open=id
-    mechanism(id,t=>{arm.rotation.z=pi/4*(t*t*(3-2*t))},.55);if(k===0||k===4){mechanisms[id].t=mechanisms[id].target=1;mechanisms[id].apply(1,1)}
+    mechanism(id,t=>{arm.rotation.z=pi/4*(t*t*(3-2*t))},.55)
     for(const o of g.children)if(o.isMesh&&o.name.startsWith('Крючок • корпус')&&!o.userData.open)o.userData.open=id
    })
    actions['hall-hooks']=o=>toggle(o.userData.open??'hall-hook-1')
@@ -358,8 +360,9 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   })
  })
  as('hall-mirror',()=>{
-  const [a,b]=glass;box(west-.007,west-.0005,.004,top-.004,a+.002,b-.002,seam,'Кант зеркала');box(west-.006,west-.002,.01,top-.01,b-.0015,b+.0025,tape,'Лента зеркала')
-  mirror(b-a-.010,top-.016,west-.0086,top/2,(a+b)/2,-pi/2,{tint:'.90,.905,.90',add:'0.',far:'.30,.26,.215',size:1536,name:'Зеркало коридора'})
+// The glass lies in the plane of the tile, a slot of 5 mm beside it holds the strip.
+  const [a,b]=glass;box(west+.006,west+.014,0,top,a+.0005,b-.0005,seam,'Кант зеркала');box(west+.002,west+.004,.01,top-.01,b-.0045,b-.0015,tape,'Лента зеркала')
+  mirror(b-a-.010,top-.016,west,top/2,(a+b)/2,-pi/2,{tint:'.90,.905,.90',add:'0.',far:'.30,.26,.215',size:1536,name:'Зеркало коридора'})
  })
 
  // --- wall of the bedroom ---

@@ -156,7 +156,7 @@ def fridge():
     for s in (-1, 1): box('white', *sorted((s * (x + .014), s * w)), .0005, h - .0005, -.52, z0 - .021, 0, cut=.2)
     # Задняя стенка из шлифованного металла с воздуховодом: вертикальные рёбра.
     box('trim', -.120, .120, upper[0] + .36, upper[1] - .04, -.5045, -.497, .003)
-    for i in range(31): box('trim', -.113 + i * .00753 - .0009, -.113 + i * .00753 + .0009, upper[0] + .372, upper[1] - .052, -.497, -.4952, .0006, 1)
+    for i in range(13): box('trim', -.108 + i * .018 - .0030, -.108 + i * .018 + .0030, upper[0] + .372, upper[1] - .052, -.4975, -.4950, .0012, 2)
     for y in (1.12, 1.33, 1.54, 1.74):
         for s in (-1, 1): box('dark', s * .065 - .032, s * .065 + .032, y, y + .008, -.4956, -.4946, .002)
     # Панель управления над камерой.
@@ -187,15 +187,22 @@ def fridge():
     for y in (.030, .738, .758, 1.900): box('trim', .232, .268, y, y + .010, -.056, -.030, .002); disc('chrome', (.256, y + .010, -.040), 'y', .005, .008)
 
 
+def leaf(y0, y1):
+    """Полотно двери холодильника: внутренняя сторона смотрит к камере, z = 0 снаружи."""
+    box('white', -.27, .27, y0, y1, -.030, 0, .004, 2, .09)
+    # Внутренняя облицовка выступает рамой, по краю магнитный уплотнитель. Дно выемки мелкой сеткой: мягкая тень.
+    hollow('white', 'z', -.029, -.052, -.212, .212, y0 + .050, y1 - .050, .016, .018, .004)
+    box('white', -.192, .192, y0 + .070, y1 - .070, -.0462, -.0440, .0006, 1, .024)
+    pts = ring(-.243, .243, y0 + .022, y1 - .022, .010, 4, 9)
+    for k, (a, r) in enumerate(((0, .0042), (.0066, .0028))): wire('seal', [(p - (a if p > 0 else -a), q - (a if q > (y0 + y1) / 2 else -a), -.0325 - .0012 * k) for p, q in pts], r, 8, True)
+
+
+def freezerdoor():
+    leaf(.040, .722)
+
+
 def fridgedoor():
-    """Двери холодильника и морозилки: внутренняя сторона смотрит к камере, z = 0 снаружи."""
-    for y0, y1 in ((.040, .722), (.765, 1.875)):
-        box('white', -.27, .27, y0, y1, -.030, 0, .004, 2, .09)
-        # Внутренняя облицовка выступает рамой, по краю магнитный уплотнитель.
-        hollow('white', 'z', -.029, -.052, -.212, .212, y0 + .050, y1 - .050, .016, .018, .004)
-        pts = ring(-.243, .243, y0 + .022, y1 - .022, .010, 4, 9)
-        for k, (a, r) in enumerate(((0, .0042), (.0066, .0028))): wire('seal', [(p - (a if p > 0 else -a), q - (a if q > (y0 + y1) / 2 else -a), -.0325 - .0012 * k) for p, q in pts], r, 8, True)
-    for i in range(7): box('white', -.17, .17, .135 + i * .078, .139 + i * .078, -.0350, -.0325, .0012)
+    leaf(.765, 1.875)
     # Три прозрачных балкона с металлическими планками.
     for y, h in ((.850, .105), (1.215, .085), (1.560, .085)):
         hollow('clear', 'y', y, y + h, -.205, .205, -.148, -.046, .0035, .016); box('trim', -.204, .204, y + .004, y + .022, -.1515, -.1465, .002)
@@ -493,7 +500,7 @@ def look(what, group):
 
 
 scene = None
-GROUPS = [fridge, fridgedoor, dishwasher, rackbottom, racktop, racktray, dishdoor, oven, ovendoor, coffee, ninja, ninjalid, robot, station, waterbox]
+GROUPS = [fridge, fridgedoor, freezerdoor, dishwasher, rackbottom, racktop, racktray, dishdoor, oven, ovendoor, coffee, ninja, ninjalid, robot, station, waterbox]
 only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 for build in GROUPS:
     if only and build.__name__ not in only: continue

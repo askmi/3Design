@@ -3,7 +3,7 @@
     blender -b -P scripts/blender/living_soft.py
 Исходник .legacy/mononova/FRANKE_BS_M4L_M16R.glb (права у MONONOVA, в git не кладём). Модель фабрики гладкая, мягкость добавлена здесь, как на фото товара:
 верх сидений и спинки скруглён крупно, ткань чуть вздута между швами и стянута у них, на сиденьях неглубокие вмятины. Габариты модели сохраняются.
-Подушки свои, 600 × 500 мм по фото товара: две выкройки, сшитые по кругу и надутые симуляцией ткани, потом посажены на диван. Подушки модели фабрики выброшены.
+Подушки свои, мягкие, 500 × 430 мм: две выкройки, сшитые по кругу и надутые симуляцией ткани, потом посажены на диван. Подушки модели фабрики выброшены.
 Итог .preview/living/work/sofa.json и .mesh, дальше их сжимает node scripts/living.mjs. Метры, y вверх, координаты квартиры.
 """
 import json, os, time
@@ -16,13 +16,15 @@ ROOT = __file__.rsplit('/scripts/', 1)[0]; WORK = os.environ.get('LIVING_WORK', 
 bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene; start = time.time()
 P = lambda x, y, z: Vector((x, -z, y))
 # Левый край дивана и стена за ним в координатах квартиры: до кухни 650 мм.
-LEFT, BACK = -4.703, -1.392
+LEFT, BACK, WIDE = -4.993, -1.390, 2.693
 # Ужимаются только ровные середины сидений: участок по x модели и сколько с него снять. Борт, углы и швы остаются как были.
-CUTS = {'left': ((-1.05, -.40, .197),), 'right': ((-.05, .78, .24), (1.02, 1.34, .117))}
+CUTS = {'left': ((-1.05, -.40, .137),), 'right': ((-.05, .78, .085), (1.02, 1.34, .041))}
+# Глубина: с 1665 и 1125 мм фабрики до 1300 у оттоманки и 1000 у остальной части. Участок ровного сиденья, считая от спинки, и сколько с него снять.
+DEEP = {'left': (.50, 1.45, .365), 'right': (.45, .95, .125)}
 # Выкройка подушки: ширина, высота, радиус углов; надутая она на 2 см уже. И клетки сетки.
-PATTERN, GRID = (.650, .562, .100), (40, 34)
+PATTERN, GRID = (.520, .466, .070), (44, 38)
 # Подушки парами, задняя и перед ней со сдвигом вправо, как на фото: середина по x, наклон назад, поворот.
-PLACES = ((-4.125, .20, .030), (-3.925, .27, -.060), (-3.320, .20, .040), (-3.075, .28, -.045))
+PLACES = ((-4.48, .46, .030), (-4.31, .50, -.070), (-3.38, .46, .045), (-2.76, .49, -.055))
 # Сколько треугольников остаётся после упрощения: ткань дивана, все подушки, все канты.
 BUDGET = {'sofa': 84000, 'pillow': 40000, 'welt': 48000}
 
@@ -64,6 +66,9 @@ def factory():
             if lo[2] > .40 and hi[2] > .8 and hi[0] - lo[0] < .8: continue
             side = 'left' if mid < -.25 else 'right'; co[:, 0] = squeeze(co[:, 0], side) + (0 if side == 'left' else second)
             co[:, 0] += LEFT - edge; co[:, 1] += -BACK - .828
+            back = -BACK; d = back - co[:, 1]; a, b, cut = DEEP[side]
+            if name.startswith('legs'): d = np.full_like(d, d.mean())
+            co[:, 1] += cut * np.clip((d - a) / (b - a), 0, 1)
             kind = {'fabric_01': 'sofa', 'fabric_02': 'welt', 'legs': 'legs'}[name.split('_1')[0] if name.endswith('_1') else name]
             out.append({'kind': kind, 'co': co, 'faces': faces})
         bpy.data.objects.remove(o)
@@ -185,7 +190,7 @@ def sewn(rng):
                 if dx > 0 and dz > 0:
                     k = max(dx, dz) / math.hypot(dx, dz); x = math.copysign(wide / 2 - r + dx * k, x); z = math.copysign(high / 2 - r + dz * k, z)
                 x *= 1 + .030 * (1 - b * b); z *= 1 + .040 * (1 - a * a)
-                y = 0 if edge(i, j) else side * .02 * max((1 - a * a) * (1 - b * b), 0) ** .25 + rng.uniform(-.0015, .0015)
+                y = 0 if edge(i, j) else side * .016 * max((1 - a * a) * (1 - b * b), 0) ** .45 + rng.uniform(-.0015, .0015)
                 grid[key] = len(co); co.append((x, y, z))
         for i in range(nu):
             for j in range(nv):
@@ -199,7 +204,7 @@ def inflate(o):
     """Набивка: ткань раздувается до 33 литров, стороны у шва стягиваются и собираются сами."""
     m = o.modifiers.new('c', 'CLOTH'); s = m.settings
     s.quality = 8; s.mass = .15; s.air_damping = 3; s.tension_stiffness = s.compression_stiffness = 200; s.shear_stiffness = 60; s.bending_stiffness = 2
-    s.use_pressure = True; s.use_pressure_volume = True; s.target_volume = .034; s.pressure_factor = 20; s.effector_weights.gravity = 0
+    s.use_pressure = True; s.use_pressure_volume = True; s.target_volume = .0165; s.pressure_factor = 20; s.effector_weights.gravity = 0
     m.point_cache.frame_end = 40; scene.frame_end = 40
     for f in range(1, 41): scene.frame_set(f)
     done = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); co = np.array([v.co for v in done.data.vertices])
@@ -211,7 +216,7 @@ def settle(co, rng):
     """Подушка постояла: набивка сползла вниз, низ примят о сиденье и в мелких складках, верх чуть провис."""
     co = co - (co.max(0) + co.min(0)) / 2; half = co.max(0); x, y, z = co.T; v = z / half[2]
     y = y * (1 + .14 * smooth(.3, -.8, v) * (1 - (x / half[0]) ** 2) - .12 * smooth(0, 1, v))
-    z = z - .026 * np.exp(-((x - rng.uniform(-.06, .06)) / .14) ** 2) * smooth(.2, 1, v)
+    z = z - .038 * np.exp(-((x - rng.uniform(-.06, .06)) / .14) ** 2) * smooth(.2, 1, v)
     low = -half[2] + .030
     z = np.where(z < low, low - (low - z) * .35, z)
     # Складки идут вверх от нижнего шва.
@@ -221,6 +226,36 @@ def settle(co, rng):
     y = y - np.sign(y) * .008 * np.exp(-(du * du + dv * dv) * 5)
     co = np.stack([x, y, z], 1)
     return co + noise(co, .11, int(rng.integers(60, 90)))[:, None] * .0022
+
+
+def corners(co, loop, rng):
+    """Угол настоящей подушки: надутая выкройка торчит «ушками», поэтому шов кладётся на мягкий скруглённый контур, а у угла две-три мелкие складки."""
+    mid = (co[loop].max(0) + co[loop].min(0)) / 2; half = (co[loop].max(0) - co[loop].min(0)) / 2
+    u, w = (co[:, 0] - mid[0]) / half[0], (co[:, 2] - mid[2]) / half[2]; angle = np.arctan2(w, u)
+    size = (np.abs(u) ** 4.2 + np.abs(w) ** 4.2) ** (1 / 4.2)
+    order = np.argsort(angle[loop]); k = 1 / np.interp(angle, angle[loop][order], size[loop][order], period=2 * math.pi)
+    co = co.copy(); co[:, 0] = mid[0] + u * k * half[0]; co[:, 2] = mid[2] + w * k * half[2]
+    for a in (-1, 1):
+        for b in (-1, 1):
+            du, dw = (co[:, 0] - mid[0]) * a - half[0] * .84, (co[:, 2] - mid[2]) * b - half[2] * .84
+            far = np.hypot(du, dw); turn = np.arctan2(dw, du)
+            co[:, 1] += np.sign(co[:, 1] - mid[1]) * .0062 * np.sin(turn * 7 + rng.uniform(0, 6)) * np.exp(-((far - .05) / .036) ** 2)
+    return co
+
+
+def creases(co, rng):
+    """Живые складки: от углов к середине, по одной-две, мягкими гребнями с ложбинкой рядом. Самый край у шва не трогают."""
+    mid = (co.max(0) + co.min(0)) / 2; half = (co.max(0) - co.min(0)) / 2; q = co - mid; out = co.copy()
+    front = np.sign(q[:, 1] - np.median(q[:, 1]))
+    for a, b, n in ((-1, -1, 2), (1, -1, 2), (-1, 1, 1), (1, 1, 1)):
+        for k in range(n):
+            start = np.array((a * half[0] * .92, b * half[2] * .92)); turn = math.atan2(-start[1], -start[0]) + (k - (n - 1) / 2) * .55 + rng.uniform(-.12, .12)
+            way = np.array((math.cos(turn), math.sin(turn))); d = q[:, [0, 2]] - start; along = d @ way; across = d @ np.array((-way[1], way[0]))
+            across = across + .010 * np.sin(along * rng.uniform(18, 30) + rng.uniform(0, 6))
+            long = rng.uniform(.14, .21); fade = smooth(0, .045, along) * (1 - smooth(long * .45, long, along))
+            ridge = np.exp(-(across / .013) ** 2) - .7 * np.exp(-((across - .023) / .014) ** 2)
+            out[:, 1] += front * .017 * ridge * fade
+    return out
 
 
 def piping(co, loop, radius=.0027):
@@ -240,16 +275,17 @@ def pillows(sofa):
     solid = lambda co, o: BVHTree.FromPolygons(co.tolist(), [list(p.vertices) for p in o.data.polygons])
     walls = [solid(q['co'], q['obj']) for q in behind]; cloth, welts = [], []
     for k, (x, lean, yaw) in enumerate(PLACES):
-        rng = np.random.default_rng(31 + k * 7); o, loop = sewn(rng); co = settle(inflate(o), rng)
+        rng = np.random.default_rng(31 + k * 7); o, loop = sewn(rng); co = corners(settle(inflate(o), rng), loop, rng)
         c, s = math.cos(lean), math.sin(lean); co = co @ np.array(((1, 0, 0), (0, c, -s), (0, s, c)))
         c, s = math.cos(yaw), math.sin(yaw); co = co @ np.array(((c, s, 0), (-s, c, 0), (0, 0, 1)))
-        co += (x, .55, seat - .022 - co[:, 2].min())
-        front = walls + ([solid(cloth[-1]['co'], cloth[-1]['obj'])] if k % 2 else [])
+        co += (x, .55, seat - .040 - co[:, 2].min())
+        front = walls + ([solid(cloth[-1]['co'], cloth[-1]['obj'])] if k == 1 else [])
         gap = min((hit[3] for p in co for t in front for hit in [t.ray_cast(Vector(p), Vector((0, 1, 0)), 1.5)] if hit[3] is not None), default=.4)
         co[:, 1] += gap + .022; co[:, 1] -= max(co[:, 1].max() - (-BACK - .012), 0)
+        low = co[:, 2].min(); co[:, 2] = low + (co[:, 2] - low) * min(1, (.786 - low) / (co[:, 2].max() - low))
         move(o, co)
         apply(o, 'SUBSURF', levels=1, render_levels=1); apply(o, 'SMOOTH', factor=.5, iterations=7)
-        co = arrays(o); welts.append({'obj': piping(co, loop)})
+        co = creases(arrays(o), rng); move(o, co); welts.append({'obj': piping(co, loop)})
         cloth.append({'kind': 'pillow', 'obj': o, 'co': co})
         print('pillow', k, 'size', (co.max(0) - co.min(0)).round(3), 'lo', co.min(0).round(3), 'top', co[:, 2].max().round(3), f'{time.time() - start:.0f} с', flush=True)
     return cloth, welts
@@ -322,7 +358,7 @@ items = {'sofa': [q['obj'] for q in cloth if q['kind'] == 'sofa'], 'welt': [w['o
 wide = np.concatenate([arrays(o)[:, 0] for group in items.values() for o in group if group is not items['legs']]); low, high = wide.min(), wide.max()
 for name, group in items.items():
     for o in group if name != 'legs' else []:
-        co = arrays(o); co[:, 0] = LEFT + (co[:, 0] - low) * 2.402 / (high - low); move(o, co)
+        co = arrays(o); co[:, 0] = LEFT + (co[:, 0] - low) * WIDE / (high - low); move(o, co)
 seamline = tree(np.concatenate([arrays(w['obj']) for w in welts]))
 # Пол и стена за спинкой.
 block(-5.5, -1, -.1, 0, -3, 3); block(-5.5, -1, 0, 2.6, -1.6, -1.40)

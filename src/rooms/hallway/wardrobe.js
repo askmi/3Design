@@ -74,12 +74,14 @@ export function buildKit({material}){
   blazer:{shell:cloth('Твид серый','wool',0x6a625a,.92,1.3),lining,trim:horn},
   linen:{shell:cloth('Лён пиджака','cotton',0xa4937a,.86,.9),lining,trim:horn},
   field:{shell:cloth('Хлопок куртки','cotton',0x625c40,.86,.8),lining,metal:gun},
-  leather:{shell:cloth('Кожа куртки','leather',0x3d2618,.62,.55),lining,metal:chrome},
+  leather:{shell:cloth('Кожа куртки','leather',0x3d2618,.46,.40),lining,metal:chrome},
   down:{shell:cloth('Нейлон белый','nylon',0xc6bcaa,.86,.65),lining,tape:dark,metal:gun,rib:cloth('Трикотаж светлый','cotton',0x8f8576,.9,.5)},
   scarf:{shell:cloth('Шерсть шарфа','wool',0x66717c,.95,1.2)},
   bag:{shell:cloth('Кожа сумки','leather',0x5a4636,.6,.5),trim:cloth('Ремни сумки','leather',0x33251a,.55,.3),metal:gun},
   white:{leather:cloth('Кожа белая','leather',0xd3cdc1,.48,.22),trim:cloth('Замша светлая','suede',0xb3a895,.92,.4),lining:cloth('Подкладка кед','cotton',0x4a433b,.95,.4),sole:cloth('Резина подошвы','suede',0xddd6c8,.62,.15),lace:cloth('Шнурки светлые','cotton',0xe2ddd2,.8,.5),metal:chrome,stitch:plain('Строчка светлая',0xbcb3a3,.7)},
   suede:{leather:cloth('Замша ореховая','suede',0x85705a,.95,.8),trim:cloth('Замша тёмная','suede',0x5f4d3d,.95,.8),lining:cloth('Подкладка замшевых','cotton',0x2a241f,.95,.4),sole:cloth('Резина молочная','suede',0xcfc3ae,.66,.15),lace:cloth('Шнурки бежевые','cotton',0xa8967d,.82,.5),metal:gun,stitch:plain('Строчка замши',0xc0ad92,.7)},
+  graphite:{leather:cloth('Замша графит','suede',0x4b4d50,.95,.8),trim:cloth('Замша чёрная','suede',0x2b2c2e,.95,.8),lining:cloth('Подкладка графит','cotton',0x1f1f20,.95,.4),sole:cloth('Резина светлая','suede',0xd2cabb,.66,.15),lace:cloth('Шнурки графит','cotton',0x3a3b3d,.82,.5),metal:gun,stitch:plain('Строчка графит',0x77787a,.7)},
+  black:{leather:cloth('Кожа чёрная','leather',0x1b1a19,.40,.20),trim:cloth('Кожа чёрная гладкая','leather',0x121111,.34,.16),lining:cloth('Подкладка чёрных кед','cotton',0x2c2825,.95,.4),sole:cloth('Резина белая','suede',0xd8d2c6,.62,.15),lace:cloth('Шнурки чёрные','cotton',0x191817,.8,.5),metal:chrome,stitch:plain('Строчка чёрная',0x35322f,.7)},
   derby:{leather:cloth('Кожа коричневая','leather',0x3e2114,.30,.16),trim:cloth('Кожа тёмная','leather',0x2a150d,.34,.16),lining:cloth('Кожаная подкладка','leather',0x7a5434,.6,.25),sole:cloth('Кожаная подошва','suede',0x201812,.55,.1),welt:cloth('Рант','leather',0x4d2f1b,.42,.2),lace:cloth('Шнурки вощёные','cotton',0x24150d,.45,.3),metal:gun,stitch:plain('Строчка дерби',0x9d835f,.6)}
  }
  const waiting=[]
@@ -142,7 +144,7 @@ export function buildWardrobe({kit,mesh,box,inside,shelf,material,mechanism,mate
   const o=inside(title,()=>{if(name)kit.thing(mesh,name,'Одежда коридора',finishes);kit.thing(mesh,'hanger','Плечики')});o.rotation.y=-pi/2+turn
  })
  // upper: [what, x, turn, its length from the rail]
- for(const [name,x,turn,long] of [['coat',a+.115,.07,1.10],['puffer',a+.262,-.03,1.00],['trench',a+.425,.09,1.09],['peacoat',a+.660,-.08,.90],['blazer',a+.785,.02,.84],['leather',a+.915,-.07,.74]]){
+ for(const [name,x,turn,long] of [['coat',a+.115,.07,1.10],['puffer',a+.262,-.03,1.00],['trench',a+.440,.07,1.09],['peacoat',a+.655,-.06,.90],['blazer',a+.797,.02,.84],['leather',a+.934,-.06,.74]]){
   const o=hang(name,name?'Вещь наверху':'Пустые плечики',x,turn);o.traverse(q=>clickable(q));o.position.set(x,0,0);things.push({o,long})
  }
  for(const [name,x,turn,finishes] of [['field',a+.135,-.04],['down',a+.30,.05],['leather',a+.47,-.03],['blazer',a+.62,.07,'linen']])hang(name,name?'Вещь внизу':'Пустые плечики',x,turn,finishes).position.set(x,lift.low,pz)

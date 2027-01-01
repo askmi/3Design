@@ -200,6 +200,8 @@ const filmShader={
   float r=radius*(.35+.65*amount),wobble=(noise(q*9.+3.+clock*.05)-.5)*radius*.34+(noise(q*24.)-.5)*radius*.07;
   float d=q.y<0.?length(q)-r:abs(q.x)-r-widen*q.y;
   d=max(d,q.y-mix(r,way+.2,smoothstep(0.,.55,amount)));
+  // Right over the drain it does not run anywhere: a round spot.
+  if(way<.01)d=length(q)-r;
   // The tail leaves in tongues, a little faster in the middle of the stream.
   float tongue=(noise(vec2(q.x/radius*3.1+5.,1.7))-.5)*.9+(noise(vec2(q.x/radius*8.,4.2))-.5)*.35;
   if(gone>0.)d=max(d,mix(-1.6*radius,way+.7*radius,gone)+tongue*radius*smoothstep(0.,.25,gone)-q.y);
@@ -251,6 +253,31 @@ function wetFilm(corners,values){
  const o=new T.Mesh(geo,new T.ShaderMaterial({...premultiplied,...filmShader,side:T.DoubleSide,uniforms}));o.visible=false;o.renderOrder=4;taps.add(o);return o
 }
 const water={},films={}
+// An unbroken stream from a spout: it gets thinner as it speeds up and spreads where it lands.
+function stream(x,z,top,foot,r=.0068){
+ const profile=[];for(let i=0;i<=40;i++){const s=i/40*(top-foot),k=top-foot-s;profile.push(new T.Vector2(r*Math.pow(.25/(.25+19.6*s),.25)+.0045*Math.exp(-k/.0016),top-s))}
+ const o=new T.Mesh(new T.LatheGeometry(profile,32),new T.ShaderMaterial({...premultiplied,uniforms:{clock,light:waterLight,lampLevel},
+  vertexShader:`uniform float clock;varying vec3 at,n;
+  void main(){float s=${top.toFixed(4)}-position.y,k=smoothstep(.03,.12,s);vec3 o=normalize(vec3(normal.x,0.,normal.z)+1e-6);
+  float wave=sin(position.y*330.+clock*60.)*.6+sin(position.y*190.+clock*41.+o.x*2.)*.4;
+  vec4 p=modelMatrix*vec4(position+o*wave*.00035*k,1.);p.x+=.0005*k*sin(clock*7.);
+  at=p.xyz;n=normalize(normal+vec3(0.,wave*.22*k,0.));gl_Position=projectionMatrix*viewMatrix*p;}`,
+  fragmentShader:`varying vec3 at,n;${roomGLSL}
+  void main(){vec3 N=normalize(n),v=normalize(cameraPosition-at);float c=abs(dot(N,v)),f=.02+.98*pow(1.-c,5.);
+  vec3 side=normalize(cross(vec3(0.,1.,0.),v));float s=dot(N,side);
+  float shine=exp(-pow((s+.42)/.13,2.))*.60+exp(-pow((s-.62)/.09,2.))*.30,dark=.34*smoothstep(.55,.95,abs(s));
+  vec3 col=room(at,reflect(-v,N))*f*.8+vec3(1.,.98,.95)*light*shine;
+  gl_FragColor=vec4(col,clamp(.05+dark+f*.6+shine*.55,0.,.95));}`
+ }))
+ o.position.set(x,0,z);o.visible=false;o.renderOrder=5;taps.add(o);return o
+}
+// The tap of the kitchen: the living room says where its spout is when it loads.
+function faucet(id,{x,z,top,foot,r,bowl}){
+ water[id]=[stream(x,z,top,foot,r),drops(splash(x,z,.010,30,foot+.003,.5))]
+ const [a,b,c,d]=bowl,y=foot+.0028
+ films[id]=wetFilm([[a,y,c],[b,y,c],[b,y,d],[a,y,d]],{hit:new V(x,0,z),radius:.105,widen:0,way:.005,rain:0,flow:.10,heading:1,sides:new T.Vector2(a,b)})
+ actions[id]=()=>{pour(id);mechanisms[id].target=Number(flowing.has(id))}
+}
 {
  const slot=-1.343,floorY=.0012,floorFilm=(x,z,radius,widen)=>wetFilm([[-.912,floorY,slot],[-.001,floorY,slot],[-.001,floorY,-.45],[-.912,floorY,-.45]],
   {hit:new V(x,0,z),radius,widen,way:z-slot,rain:1,flow:.30,heading:-1,sides:new T.Vector2(-.912,-.001)})
@@ -270,23 +297,8 @@ const water={},films={}
  for(let k=0;k<26;k++){const a=k*2.4,r=.0022*Math.sqrt(k);jet2drops(hygienic,[.2437+r*Math.cos(a),.828+r*Math.sin(a),-.5417],[.696+spread(.05),.12,.610+spread(.05)],.2915,4,.0006)}
  water.hygienic=[drops(hygienic)]
  // The basin slopes to the slot at the wall, the water runs back along it.
- const sx=0,sz=1.281,bottom=z=>.876+.0678*(1.44-z),top=1.0085,foot=bottom(sz)
- const profile=[];for(let i=0;i<=40;i++){const s=i/40*(top-foot),k=top-foot-s;profile.push(new T.Vector2(.0068*Math.pow(.25/(.25+19.6*s),.25)+.0045*Math.exp(-k/.0016),top-s))}
- const stream=new T.Mesh(new T.LatheGeometry(profile,32),new T.ShaderMaterial({...premultiplied,uniforms:{clock,light:waterLight,lampLevel},
-  vertexShader:`uniform float clock;varying vec3 at,n;
-  void main(){float s=${top}-position.y,k=smoothstep(.03,.12,s);vec3 o=normalize(vec3(normal.x,0.,normal.z)+1e-6);
-  float wave=sin(position.y*330.+clock*60.)*.6+sin(position.y*190.+clock*41.+o.x*2.)*.4;
-  vec4 p=modelMatrix*vec4(position+o*wave*.00035*k,1.);p.x+=.0005*k*sin(clock*7.);
-  at=p.xyz;n=normalize(normal+vec3(0.,wave*.22*k,0.));gl_Position=projectionMatrix*viewMatrix*p;}`,
-  fragmentShader:`varying vec3 at,n;${roomGLSL}
-  void main(){vec3 N=normalize(n),v=normalize(cameraPosition-at);float c=abs(dot(N,v)),f=.02+.98*pow(1.-c,5.);
-  vec3 side=normalize(cross(vec3(0.,1.,0.),v));float s=dot(N,side);
-  float shine=exp(-pow((s+.42)/.13,2.))*.60+exp(-pow((s-.62)/.09,2.))*.30,dark=.34*smoothstep(.55,.95,abs(s));
-  vec3 col=room(at,reflect(-v,N))*f*.8+vec3(1.,.98,.95)*light*shine;
-  gl_FragColor=vec4(col,clamp(.05+dark+f*.6+shine*.55,0.,.95));}`
- }))
- stream.position.set(sx,0,sz);stream.visible=false;stream.renderOrder=5;taps.add(stream)
- water.basin=[stream,drops(splash(sx,sz,.012,26,foot+.002,.45))]
+ const sx=0,sz=1.281,bottom=z=>.876+.0678*(1.44-z),foot=bottom(sz)
+ water.basin=[stream(sx,sz,1.0085,foot),drops(splash(sx,sz,.012,26,foot+.002,.45))]
  const up=.0009,near=.95,far=1.4445
  films.basin=wetFilm([[-.302,bottom(far)+up,far],[.302,bottom(far)+up,far],[.302,bottom(near)+up,near],[-.302,bottom(near)+up,near]],
   {hit:new V(sx,0,sz),radius:.056,widen:.42,way:far-sz,rain:0,flow:.24,heading:1,sides:new T.Vector2(-.302,.302)})

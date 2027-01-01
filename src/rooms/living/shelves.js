@@ -48,20 +48,23 @@ const stalk=(points,r0,r1,n=20)=>{
 }
 
 export function shelves({mesh,box,as,inside,mechanism,actions,toggle,make,pure,earth,wood,bronze,tape,lit,merged,cube,lathe,kit,seam}){
- const [a,b]=shelving.x,[z0,z1]=shelving.z,c=shelving.mid,w=.028,high=shelving.high,levels=[.16,.52,.90,1.22,1.56,1.89],left=a+w,right=b-w-.001
+ const [a,b]=shelving.x,[z0,z1]=shelving.z,c=shelving.mid,w=.028,high=shelving.high,low=shelving.low,pitch=(high-.034-low)/4,levels=[1,2,3].map(i=>low+pitch*i+.004),left=a+w,right=b-w-.001
  const bays=[[a+.013,c-.009],[c+.009,b-.014]],soft=(x,y,z,X,Y,Z,r=.0015)=>new RoundedBoxGeometry(X-x,Y-y,Z-z,2,r).translate((x+X)/2,(y+Y)/2,(z+Z)/2)
  // --- the lit shelves ---
  as('liv-shelves',()=>{
   // Veneer of walnut tone. The air gets less under every board, at the cheeks and under the top: this is in the colour of the points.
   const shaded=(g,du,tone,air)=>{kit.grain(g,'y',du,du*1.7,tone);const {position:p,color}=g.attributes;for(let i=0;i<p.count;i++){const k=air(p.getX(i),p.getY(i),p.getZ(i));color.setXYZ(i,color.getX(i)*k,color.getY(i)*k*.965,color.getZ(i)*k*.93)}return g}
-  const near=(d,k,far)=>d<0?1:1-k*Math.exp(-d/far),boards=y=>levels.reduce((s,l)=>s*near(l-.008-y,.34,.028)*near(y-l,.20,.014),1)*near(high-.034-y,.36,.03)*near(y,.3,.04)
-  const walls=[a+.012,c-.008,c+.008,b-.013],back=shaded(new T.PlaneGeometry(b-a-.001,high-.002,62,120).translate((a+b)/2,high/2,z0+.006),.35,.56,(x,y)=>boards(y)*walls.reduce((s,u)=>s*(1-.26*Math.exp(-Math.abs(x-u)/.025)),1))
+  const near=(d,k,far)=>d<0?1:1-k*Math.exp(-d/far),boards=y=>levels.reduce((s,l)=>s*near(l-.008-y,.34,.028)*near(y-l,.20,.014),1)*near(high-.034-y,.36,.03)*near(y-low,.3,.04)
+  const walls=[a+.012,c-.008,c+.008,b-.013],back=shaded(new T.PlaneGeometry(b-a-.001,high-low,62,90).translate((a+b)/2,(high+low)/2,z0+.006),.35,.56,(x,y)=>boards(y)*walls.reduce((s,u)=>s*(1-.26*Math.exp(-Math.abs(x-u)/.025)),1))
   mesh(back,wood,0,0,0,'Задняя стенка стеллажа')
-  const deep=z1-.046-z0-.006,cheeks=[[a,a+.012,.002,high-.002],[c-.008,c+.008,.002,high-.034],[b-.013,b-.001,.002,high-.002],[a+.012,b-.013,high-.034,high-.030]].map(([x0,x1,y0,y1],i)=>shaded(new T.BoxGeometry(x1-x0,y1-y0,deep,1,Math.max(1,Math.round((y1-y0)*55)),4).translate((x0+x1)/2,(y0+y1)/2,z0+.006+deep/2),1.1+i*.4,.52,(x,y,z)=>(y1-y0>.1?boards(y):1)*near(z-z0-.006,.3,.03)))
+  const deep=z1-.046-z0-.006,cheeks=[[a,a+.012,low,high-.002],[c-.008,c+.008,low,high-.034],[b-.013,b-.001,low,high-.002],[a+.012,b-.013,high-.034,high-.030]].map(([x0,x1,y0,y1],i)=>shaded(new T.BoxGeometry(x1-x0,y1-y0,deep,1,Math.max(1,Math.round((y1-y0)*55)),4).translate((x0+x1)/2,(y0+y1)/2,z0+.006+deep/2),1.1+i*.4,.52,(x,y,z)=>(y1-y0>.1?boards(y):1)*near(z-z0-.006,.3,.03)))
   mesh(mergeGeometries(cheeks),wood,0,0,0,'Боковины стеллажа')
+  // Under the shelves the niche is closed flush with the wall by a matt black panel, and a veneer ledge 30 mm thick lies over it at the height of the back of the sofa.
+  box(a,b,0,low-.03,z1-.018,z1,make('Чёрная панель ниши',0x0c0c0c,.94),'Чёрная панель ниши')
+  mesh(shaded(new T.BoxGeometry(b-a,.03,z1+.004-z0,24,1,4).translate((a+b)/2,low-.015,(z0+z1+.004)/2),2.3,.9,()=>1),wood,0,0,0,'Полка над панелью')
   // Frame of anodised profiles with a groove along their face, as the posts of a shelf system.
-  const posts=[[a,a+w,.002,top-.002],[c-w/2,c+w/2,.002,high-.03],[b-w-.001,b-.001,.002,top-.002]],frame=posts.map(([x,X,y,Y])=>soft(x,y,z1-.045,X,Y,z1+.004,.002))
-  for(const [x,X] of [[left,c-w/2],[c+w/2,right]])frame.push(soft(x,.002,z1-.045,X,.045,z1+.004,.002))
+  const posts=[[a,a+w,low,top-.002],[c-w/2,c+w/2,low,high-.03],[b-w-.001,b-.001,low,top-.002]],frame=posts.map(([x,X,y,Y])=>soft(x,y,z1-.045,X,Y,z1+.004,.002))
+  for(const [x,X] of [[left,c-w/2],[c+w/2,right]])frame.push(soft(x,low,z1-.045,X,low+.03,z1+.004,.002))
   for(const [y,Y] of [[high-.03,high],[top-.032,top-.002]])frame.push(soft(left,y,z1-.045,right,Y,z1+.004,.002))
   mesh(merged(frame),bronze,0,0,0,'Рама стеллажа')
   const shadow=make('Паз профиля',0x0d0b0a,.7);mesh(merged([...posts.map(([x,X,y,Y])=>cube((x+X)/2-.0012,(x+X)/2+.0012,y+.01,Y-.01,z1+.0039,z1+.0051)),...[high-.015,top-.017].map(y=>cube(left+.004,right-.004,y-.001,y+.001,z1+.0039,z1+.0051))]),shadow,0,0,0,'Пазы рамы')
@@ -76,57 +79,55 @@ export function shelves({mesh,box,as,inside,mechanism,actions,toggle,make,pure,e
   mesh(merged(pins),make('Полкодержатель стали',0x9d9993,.3,.9),0,0,0,'Полкодержатели')
   // Upright strips in profiles in the back corners of both sections, one more under the top.
   const rails=[],profiles=[]
-  for(const [x,s] of [[a+.012,1],[c-.008,-1],[c+.008,1],[b-.013,-1]]){const u=x+s*.008;profiles.push(cube(u-.008,u+.008,.04,high-.040,z0+.006,z0+.011));rails.push(cube(u-.004,u+.004,.05,high-.046,z0+.0105,z0+.0132))}
+  for(const [x,s] of [[a+.012,1],[c-.008,-1],[c+.008,1],[b-.013,-1]]){const u=x+s*.008;profiles.push(cube(u-.008,u+.008,low+.006,high-.040,z0+.006,z0+.011));rails.push(cube(u-.004,u+.004,low+.016,high-.046,z0+.0105,z0+.0132))}
   for(const [p,q] of bays){profiles.push(cube(p+.015,q-.015,high-.039,high-.034,z0+.031,z0+.047));rails.push(cube(p+.02,q-.02,high-.0405,high-.0385,z0+.035,z0+.043))}
   mesh(merged(profiles),make('Профиль ленты стеллажа',0x2a2522,.4,.7),0,0,0,'Профили лент');mesh(merged(rails),tape,0,0,0,'Ленты стеллажа')
   // Two doors of smoked glass in thin frames, on two hinges each, with a slim grip at the middle post.
-  const smoke=make('Дымчатое стекло стеллажа',...pure(.10,.10,.12,.6)),edges=[],f=.009,y0=.047,y1=high-.032
+  const smoke=make('Дымчатое стекло стеллажа',...pure(.10,.10,.12,.6)),edges=[],f=.009,y0=low+.032,y1=high-.032
   for(const [x,X,side] of [[left+.001,c-w/2-.001,-1],[c+w/2+.001,right-.001,1]]){
    box(x+f,X-f,y0+f,y1-f,z1-.012,z1-.008,smoke,'Дымчатое стекло стеллажа')
    edges.push(soft(x,y0,z1-.015,x+f,y1,z1-.004,.001),soft(X-f,y0,z1-.015,X,y1,z1-.004,.001),soft(x+f,y0,z1-.015,X-f,y0+f,z1-.004,.001),soft(x+f,y1-f,z1-.015,X-f,y1,z1-.004,.001))
-   const hinge=side<0?x+.002:X-.002,grip=side<0?X-f/2:x+f/2;for(const y of [.22,high-.22])edges.push(new T.CylinderGeometry(.0042,.0042,.052,14).translate(hinge,y,z1-.002));edges.push(soft(grip-.003,1.02,z1-.004,grip+.003,1.34,z1+.008,.0025))
+   const hinge=side<0?x+.002:X-.002,grip=side<0?X-f/2:x+f/2;for(const y of [low+.18,high-.22])edges.push(new T.CylinderGeometry(.0042,.0042,.052,14).translate(hinge,y,z1-.002));edges.push(soft(grip-.003,low+.46,z1-.004,grip+.003,low+.78,z1+.008,.0025))
   }
   mesh(merged(edges),bronze,0,0,0,'Створки стеллажа')
  })
- // --- the block over the shelves: Daikin Stylish FTXA-BB, 798 × 295 × 189, between two panels of the same matt black ---
- // It is set into the niche and stands 96 mm out of the front of the shelves, so the outlet under it is free. Over it the slot it takes air from.
- const W=.798,H=.295,D=.189,x=c-.0005,y0=high+.003,front=z1+.100,rear=front-D,R=.012,gap=.0035
- // Bottom edge 4 mm, the joint of the front flap 52 mm under the top, top edge 7 mm.
- const rings=[...roll(0,.004,false,4,.9),[H-.0545,0,1,0,1],[H-.0532,.002,.45,.89,.4],[H-.0515,.002,.45,-.89,.3],[H-.0502,0,1,0,1],...roll(H,.007,true,6)]
- const shell=make('Кондиционер • чёрный матовый',0x1d1d20,.58,0,{vertexColors:true},{key:'mattegrain',head:suede.head,fragment:[['#include <normal_fragment_maps>','{float fine=clamp(1.-length(fwidth(hallPos))/.0016,0.,1.),g=knot(hallPos*1300.);diffuseColor.rgb*=1.+.22*(g-.5)*fine;normal=normalize(normal+(vec3(g,knot(hallPos*1300.+9.),knot(hallPos*1300.+21.))-.5)*.11*fine);}']]})
- const dark=make('Кондиционер • щель',0x060606,.95,0,{vertexColors:true}),vane=make('Кондиционер • жалюзи',0x151517,.5,0,{vertexColors:true})
- // The outlet: a trapezium in the bottom, all of it in front of the shelves. The flap lies in it.
- const mouth=[[-.352,D-.086],[.352,D-.086],[.361,D-.019],[-.361,D-.019]]
+ // --- the block over the shelves: Samsung WindFree AR12CVHCAWKNAP, black, 820 × 299 × 215, between two panels of the same matt black ---
+ // It is set into the niche and stands 100 mm out of the front of the shelves. The air leaves through some 23 800 holes, the flap stays shut.
+ const W=.820,H=.299,D=.215,x=c-.0005,y0=high+.003,front=z1+.100,rear=front-D,gap=.0035
+ const rings=[...roll(0,.012,false,5,.85),...roll(H,.034,true,8)]
+ const shell=make('Кондиционер • чёрный матовый',0x1d1d20,.55,0,{vertexColors:true},{key:'mattegrain',head:suede.head,fragment:[['#include <normal_fragment_maps>','{float fine=clamp(1.-length(fwidth(hallPos))/.0016,0.,1.),g=knot(hallPos*1300.);diffuseColor.rgb*=1.+.14*(g-.5)*fine;}']]})
+ // The perforated field: holes 1.6 mm, staggered, 2.72 mm apart. One tile holds two holes, its mipmaps give an even matt tone from afar.
+ const PW=.772,PH=.194,step=.00272,TW=64,TH=111
+ const tile=(draw,color)=>{const t=picture(TW,TH,draw);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(PW/step,PH/(step*Math.sqrt(3)));t.anisotropy=16;if(!color)t.colorSpace=T.NoColorSpace;return t}
+ const spots=[[TW/2,TH/2],[0,0],[TW,0],[0,TH],[TW,TH]],r=TW*.30
+ const holes=tile(g=>{g.fillStyle='#fff';g.fillRect(0,0,TW,TH);g.fillStyle='#262626';for(const [u,v] of spots){g.beginPath();g.arc(u,v,r,0,2*pi);g.fill()}},true)
+ const dents=tile(g=>{const d=g.createImageData(TW,TH);for(let v=0;v<TH;v++)for(let u=0;u<TW;u++){let nx=0,ny=0;for(const [a2,b2] of spots){const dx=u-a2,dy=v-b2,l=Math.hypot(dx,dy),k=(l-r)/5;if(Math.abs(k)<1&&l>0){const s=.6*(1-k*k);nx=-dx/l*s;ny=dy/l*s}}const i=(v*TW+u)*4;d.data[i]=127.5+127*nx;d.data[i+1]=127.5+127*ny;d.data[i+2]=127.5+127*Math.sqrt(1-nx*nx-ny*ny);d.data[i+3]=255}g.putImageData(d,0,0)},false)
+ const panel=make('Кондиционер • перфорация',0x28282c,.5,.15,{map:holes,normalMap:dents})
+ const over={transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}
+ const word=(text,w,font)=>picture(w,96,g=>{g.fillStyle='#b9bcc0';g.font=font;g.textAlign='center';g.textBaseline='middle';g.fillText(text,w/2,50)})
  as('liv-ac',()=>{
   const o=inside('Кондиционер',()=>{
-   mesh(prism(rounded(-W/2,W/2,0,D,R,.006),rings,{bottom:rings[0],top:rings.at(-1),holes:[polygon(mouth,true)]}),shell,0,0,0,'Корпус кондиционера')
-   mesh(prism(polygon(mouth,true),[[0,0,1,0,.7],[.014,0,1,0,.45],[.044,0,1,0,.2]],{top:[.044,0,0,0,.2]}).toNonIndexed(),dark,0,0,0,'Воздуховод кондиционера')
-   // Inside: the long vane and the upright ones behind it that turn the air sideways.
-   const blades=[tinted(new RoundedBoxGeometry(.696,.0028,.040,2,.0012).rotateX(-.42).translate(0,.019,D-.055),.75)]
-   for(let i=-6;i<=6;i++)blades.push(tinted(new T.BoxGeometry(.0016,.030,.036).translate(i*.052,.028,D-.062),.55))
-   mesh(mergeGeometries(blades),vane,0,0,0,'Направляющие кондиционера')
+   mesh(prism(rounded(-W/2,W/2,0,D,.024,.006),rings,{bottom:rings[0],top:rings.at(-1)}),shell,0,0,0,'Корпус кондиционера')
+   mesh(new T.PlaneGeometry(PW,PH).translate(0,.160,D+.0014),panel,0,0,0,'Перфорированная панель кондиционера')
+   // The joints round the shut flap and the ribs of the intake on the top.
+   const lines=[.009,.053].map(y=>tinted(new T.BoxGeometry(W-.075,.0011,.0008).translate(0,y,D+.0002),.25))
+   for(let i=0;i<6;i++)lines.push(tinted(new T.BoxGeometry(W-.09,.0016,.006).translate(0,H+.0004,.035+i*.022),.7))
+   mesh(mergeGeometries(lines),shell,0,0,0,'Стыки кондиционера')
+   mesh(new T.PlaneGeometry(.112,.042).translate(W/2-.098,.031,D+.0024),make('Кондиционер • дисплей',0x040405,.16,.1),0,0,0,'Дисплей кондиционера')
+   mesh(new T.PlaneGeometry(.075,.012).translate(-W/2+.075,.238,D+.0028),make('Логотип Samsung',0xffffff,.35,.3,{map:word('SAMSUNG',600,'700 84px "Helvetica Neue",Arial'),...over}),0,0,0,'Логотип Samsung')
+   mesh(new T.PlaneGeometry(.068,.012).translate(W/2-.072,.238,D+.0028),make('Логотип WindFree',0xffffff,.35,.3,{map:word('WindFree™',544,'300 84px "Helvetica Neue",Arial'),...over}),0,0,0,'Логотип WindFree')
   });o.position.set(x,y0,rear)
-  // The flap turns about its rear edge.
-  const plate=[[-.3505,.0012],[.3505,.0012],[.3592,.0655],[-.3592,.0655]]
-  const flap=inside('Заслонка',()=>mesh(prism(polygon(plate),[...roll(.0001,.0012,false,3,.95),...roll(.0042,.0012,true,3)],{bottom:[.0001,.0012],top:[.0042,.0012]}),shell,0,0,0,'Заслонка кондиционера'))
-  flap.position.set(x,y0,rear+D-.086)
-  // The mark and the name at the lower left, as on the photos of the maker, and the lamp at the lower right.
-  const name=picture(768,144,g=>{g.fillStyle='#c4c7cb';g.beginPath();for(const [i,p] of [[10,30],[48,30],[66,84],[104,30],[122,30],[76,114],[52,114]].entries())g[i?'lineTo':'moveTo'](...p);g.fill();g.font='italic 900 92px "Arial Black", Arial';g.textBaseline='alphabetic';g.translate(132,108);g.scale(.93,1);g.fillText('DAIKIN',0,0)})
-  mesh(new T.PlaneGeometry(.064,.012),make('Логотип Daikin',0xffffff,.32,.35,{map:name,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),x-W/2+.066,y0+.020,front+.0003,'Логотип кондиционера')
-  const lamp=new T.MeshBasicMaterial({color:0x9fd8ff,name:'Индикатор кондиционера',toneMapped:false}),dot=mesh(new T.CircleGeometry(.0021,20),lamp,x+W/2-.062,y0+.019,front+.0004,'Индикатор кондиционера')
-  mechanism('liv-ac',t=>{flap.rotation.x=1.05*t;dot.visible=t>.5},.8);actions['liv-ac']=()=>toggle('liv-ac')
+  const digits=picture(256,96,g=>{g.fillStyle='#cfe9ff';g.textBaseline='middle';g.font='300 74px "Helvetica Neue",Arial';g.fillText('23',60,50);g.font='26px Arial';g.fillText('°C',150,30)})
+  const lamp=new T.MeshBasicMaterial({map:digits,color:0x9a9a9a,transparent:true,depthWrite:false,name:'Индикатор кондиционера',toneMapped:false}),dot=mesh(new T.PlaneGeometry(.09,.034),lamp,x+W/2-.098,y0+.031,front+.0034,'Индикатор кондиционера');dot.visible=false
+  mechanism('liv-ac',t=>{dot.visible=t>.5},.8);actions['liv-ac']=()=>toggle('liv-ac')
  })
  as('liv-shelves',()=>{
-  const panels=[],lines=[]
-  for(const [p,q] of [[left+gap,x-W/2-gap],[x+W/2+gap,right-gap]]){
-   panels.push(prism(rounded(p,q,0,D,R,.006),rings,{bottom:rings[0],top:rings.at(-1)}))
-   // The lines of the outlet run on over the panels.
-   for(const z of [D-.086,D-.019])lines.push(tinted(new T.BoxGeometry(q-p-.012,.0012,.0012).translate((p+q)/2,-.0005,z),.6))
-  }
-  const group=inside('Боковые панели блока',()=>{mesh(mergeGeometries(panels),shell,0,0,0,'Боковые панели блока');mesh(mergeGeometries(lines),dark,0,0,0,'Кондиционер • швы боковых панелей')});group.position.set(0,y0,rear)
+  const panels=[]
+  for(const [p,q] of [[left+gap,x-W/2-gap],[x+W/2+gap,right-gap]])panels.push(prism(rounded(p,q,0,D,.012,.006),rings,{bottom:rings[0],top:rings.at(-1)}))
+  const group=inside('Боковые панели блока',()=>{mesh(mergeGeometries(panels),shell,0,0,0,'Боковые панели блока')});group.position.set(0,y0,rear)
   // Behind the block and behind the grille it is black.
   const y1=y0+H+.003,y2=top-.032
-  box(left,right,high,y1-.004,z0+.007,rear-.002,seam,'Тень за блоком');box(left,right,y1-.004,y2,z0+.007,front-.034,seam,'Тень за решёткой')
+  box(left,right,high,y1+.004,z0+.007,rear-.002,seam,'Тень за блоком');box(left,right,y1+.004,y2,z0+.007,front-.034,seam,'Тень за решёткой')
   // The grille is framed to the width of the block, so it reads as one with it.
   const slats=[];for(let i=0;i<3;i++)slats.push(tinted(new RoundedBoxGeometry(right-left-.034,.0036,.024,2,.0012).rotateX(.48).translate((left+right)/2,y1+.0095+i*.0128,front-.0135),1))
   for(const u of [left+gap,right-gap-.012])slats.push(tinted(soft(u,y1,front-.030,u+.012,y2,front,.003),1))
@@ -135,7 +136,7 @@ export function shelves({mesh,box,as,inside,mechanism,actions,toggle,make,pure,e
  })
  // --- the things on the shelves ---
  as('liv-shelf-decor',()=>{
-  const z=-1.565,lx=(bays[0][0]+bays[0][1])/2,rx=(bays[1][0]+bays[1][1])/2,[L0,L1,L2,L3,L4,L5]=levels
+  const z=-1.565,lx=(bays[0][0]+bays[0][1])/2,rx=(bays[1][0]+bays[1][1])/2,L2=low,[L3,L4,L5]=levels
   // Where a thing stands on glass there is a small dark ground under it.
   const spot=picture(64,64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(0,0,0,.62)');r.addColorStop(.55,'rgba(0,0,0,.40)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64)})
   const ground=new T.MeshBasicMaterial({map:spot,transparent:true,depthWrite:false,toneMapped:false,name:'Тень на полке'}),grounds=[]
@@ -207,9 +208,6 @@ export function shelves({mesh,box,as,inside,mechanism,actions,toggle,make,pure,e
   book(lx,L2,{t:.040,h:.285,d:.20,color:'#d5cab6',ink:'#332c24',title:'THE MODERN HOUSE',flat:true,v:z});book(lx-.01,L2+.040,{t:.032,h:.250,d:.185,color:'#5a5148',title:'ATELIER',flat:true,turn:.05});stands(lx,L2,.18,.13);ball(.046,chalk,lx+.02,L2+.072)
   mesh(ribbed(.082,.19),amber,rx+.06,L2+.0005,z,'Ваза из рифлёного стекла')
   pot([[0,0],[.050,0],[.058,.006],[.064,.055],[.060,.105],[.044,.120],[.040,.120],[.052,.100],[.052,.012],[0,.010]],coal,rx-.12,L2,'Кашпо');stands(rx-.12,L2,.075)
-  // Behind the sofa: linen boxes.
-  const linen=make('Льняной короб',0xa89880,.96,0,{},earth),leather=make('Ярлык короба',0x5b4331,.6)
-  for(const [u,y] of [[lx,L0],[rx,L0],[lx,L1],[rx,L1]]){mesh(soft(u-.17,y,z-.10,u+.17,y+.24,z+.09,.012),linen,0,0,0,'Короб');mesh(soft(u-.035,y+.15,z+.089,u+.035,y+.185,z+.093,.002),leather,0,0,0,'Ярлык');stands(u,y,.19,.12)}
   for(const [color,list] of boards)mesh(merged(list),make('Переплёт '+color,new T.Color(color).getHex(),.82,0,{},earth),0,0,0,'Книга')
   const print=Object.assign(new T.CanvasTexture(atlas),{colorSpace:T.SRGBColorSpace,anisotropy:8})
   mesh(merged(spines),make('Корешки книг',0xffffff,.78,0,{map:print}),0,0,0,'Корешки книг');mesh(merged(blocks),paper,0,0,0,'Страницы книг')

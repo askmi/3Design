@@ -1,17 +1,16 @@
-// The niche for shoes by the entrance: three pairs of EU 42 stand on their heels, soles to the back, on a black tray behind a thin rail.
+// The niche for shoes by the entrance: five pairs of EU 42 stand upright on their heels, soles to the back wall.
+// The tray lies on the floor and turns up into a rim of 50 mm in the plane of the wall. Over the shoes there is room to lift them across the rim.
 // The shoes themselves — scripts/blender/wardrobe.py: laces, tongue, dark lining, stitching, welt.
 import * as T from 'three'
 import {mirrored} from './wardrobe.js'
 // c: floor of the niche, face: its front, deep: its back, l…r: between its sides.
 export function buildShoes({kit,mesh,box,inside,metal,c,face,deep,l,r}){
- const tray=.002,wide=(r-l)/3
- box(face+.002,deep,c,c+tray,l,r,metal,'Поддон для обуви')
- // The rail: a rod of 8 mm on three posts.
- const rod=mesh(new T.CylinderGeometry(.004,.004,r-l,16).rotateX(Math.PI/2),metal,face+.010,c+.052,(l+r)/2,'Рейка для обуви')
- for(const z of [l+.012,(l+r)/2,r-.012])mesh(new T.CylinderGeometry(.0028,.0028,.052,12),metal,rod.position.x,c+.026,z,'Стойка рейки')
- ;['white','suede','derby'].forEach((name,k)=>{
+ const tray=.002,rim=.050,row=['white','graphite','derby','suede','black'],wide=(r-l)/row.length
+ box(face,deep,c-.0025,c-.0025+tray,l,r,metal,'Поддон для обуви');box(face,face+tray,c-.0025,c+rim,l,r,metal,'Борт поддона',.0006)
+ row.forEach((name,k)=>{
+  const shape={graphite:'suede',black:'white'}[name]??name
   for(const side of [-1,1])inside('Пара обуви',()=>{
-   for(const o of kit.thing(mesh,name,'Обувь',name,side<0?mirrored:undefined)){o.position.set(deep-.0175,c+tray+.0015,l+wide*(k+.5)+side*.0525);o.rotation.z=-.045}
+   for(const o of kit.thing(mesh,shape,'Обувь',name,side<0?mirrored:undefined))o.position.set(deep-.0015,c+.001,l+wide*(k+.5)+side*.0535)
   })
  })
 }

@@ -389,7 +389,7 @@ export function buildPanel(T){
  const dw=.300,dh=.620,t=.006
  bar(t,dh,t/2,0);bar(t,dh,dw-t/2,0);bar(dw-2*t,t,dw/2,dh/2-t/2);bar(dw-2*t,t,dw/2,-dh/2+t/2)
  const pane=new T.Mesh(new T.BoxGeometry(dw-2*t,dh-2*t,.004),glass);pane.position.set(dw/2,0,0);pane.renderOrder=2;door.add(pane)
- bar(.004,.05,dw-.012,0,.02,0)
+ bar(.004,.05,dw-.012,0,.0155,-.00275)
  for(const y of [-.23,.23]){const o=new T.Mesh(new T.CylinderGeometry(.0035,.0035,.035,10),frame);o.position.set(-.001,y,.001);door.add(o)}
  group.add(door)
  // t: 0 closed, 1 open by 95 degrees.

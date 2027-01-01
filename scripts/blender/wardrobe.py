@@ -9,6 +9,8 @@
 """
 import json, math, os, random, subprocess, sys, time
 import bpy, bmesh
+from mathutils import Matrix
+from mathutils.bvhtree import BVHTree
 import numpy as np
 from mathutils import Vector, noise
 
@@ -173,6 +175,9 @@ def hanger():
 
 # ————— Одежда —————
 
+WELD = set()
+
+
 class Garment:
     def __init__(s, name, **k):
         s.name = name
@@ -197,6 +202,9 @@ class Garment:
                 x = g.uniform(-.2, .2); d = g.uniform(.6, -s.hem - .15)
                 f.append((x, d, x + g.uniform(-.05, .05), min(d + g.uniform(.2, .42), -s.hem - .02), g.uniform(-.06, .06), g.uniform(.016, .030), g.uniform(.004, .010), side))
         s.folds = f
+        # Длинные складки пол: (угол по обхвату, ширина, высота) — наружу или внутрь.
+        g2 = random.Random(s.seed + 100)
+        s.pleats = [(a0 + g2.uniform(-.22, .22), g2.uniform(.09, .24), sign * g2.uniform(.010, .019)) for a0, sign in ((-.40, -1), (.45, 1), (1.9, -1), (2.75, 1), (3.55, -1), (4.6, 1), (5.65, -1))]
 
     def S(s, x):
         return s.top - s.slope * (np.abs(x) / s.sw) ** 2.0
@@ -226,11 +234,11 @@ class Garment:
             there = smooth(.07, .13, d) * (1 - smooth(-s.hem - .05, -s.hem - .01, d))
             k = np.floor((d - .11) / s.pitch)
             # Отсеки набиты неровно.
-            total = total * .45 + s.quilt * (puff - .62) * there * (1 + .25 * np.sin(k * 2.4 + x * 13))
+            total = total * .45 + s.quilt * (puff - .62) * there
             # Строчка канавкой и мелкая сборка ткани по обе стороны от неё.
             gap = np.minimum(f, 1 - f) * s.pitch
             total -= .0028 * np.exp(-(gap / .0058) ** 2) * there
-            total += .0019 * np.exp(-((gap - .010) / .009) ** 2) * np.sin(x * 300 + 5 * np.sin(x * 37 + k * 1.7) + k * 2.3) * there
+            total += .0007 * np.exp(-((gap - .010) / .009) ** 2) * np.sin(x * 300 + 5 * np.sin(x * 37 + k * 1.7) + k * 2.3) * there
         return total
 
     def surface(s, x, d, front=True, lift=0.0):
@@ -273,7 +281,7 @@ class Garment:
         # Верх сходится в плечевой шов, только у горловины остаётся отверстие.
         open_ = smooth(0, .11, d - (s.top - s.S(X))) ** .6
         neck = clamp(1 - (np.abs(X) / s.neck) ** 2)
-        Y = uy[None, :] * (B * open_ + .006 + .026 * neck * (1 - open_))
+        Y = uy[None, :] * (B * open_ + .006 + .010 * clamp(np.abs(X) / s.sw) ** 2 * (1 - open_) + .026 * neck * (1 - open_))
         base = np.stack([X, Y, z], 2)
         N = normals(base, True)
         if np.mean(N[rows // 2, :, 1] * uy) < 0:
@@ -282,16 +290,17 @@ class Garment:
         # Волны по подолу: трубчатые складки растут книзу.
         grow = smooth(.30, -s.hem, d)
         ph = s.rnd.uniform(0, 6)
-        off = off + s.flute * grow ** 1.3 * (np.sin(a[None, :] * s.flutes + ph + 1.3 * np.sin(a[None, :] * 3 + ph)) + .4 * np.sin(a[None, :] * (s.flutes * 2 + 1) + d * 5))
-        if s.hem < -1:
-            # Длинные вещи: глубокие заломы сукна внизу.
-            low = smooth(.52, -s.hem, d)
-            off = off + .0085 * low * np.sin(a[None, :] * 15 + ph * 2 + 2.4 * np.sin(a[None, :] * 4 + d * 3))
-            off = off + .0040 * np.exp(-((d - .50) / .09) ** 2) * np.sin(d * 105 + 2.6 * np.sin(a[None, :] * 3 + ph))
+        low = smooth(.34, min(-s.hem - .04, .88), d)
+        for a0, wide, high in s.pleats:
+            gap = np.angle(np.exp(1j * (a[None, :] - a0 - .11 * np.sin(d * 3.1 + a0))))
+            off = off + min(s.flute / .008, 1.7) * high * low * np.exp(-(gap / wide) ** 2)
         # Мелкая мятость.
         flat = base.reshape(-1, 3)
         ripple = np.array([noise.fractal(Vector((p[0] * 24 + s.seed, p[1] * 24, p[2] * 15)), 1.0, 2.0, 3) for p in flat]).reshape(rows, cols)
-        off = off + s.ripple * ripple
+        off = off + .55 * s.ripple * ripple
+        # Под рукавом бок гладкий, иначе складки выходят сквозь него.
+        under = smooth(.80, .98, np.abs(ux))[None, :] * (1 - smooth(s.reach - .08, s.reach + .04, d))
+        off = np.where(off > 0, off * (1 - .85 * under), off)
         # Швы: боковые, плечевые, средний и рельефные сзади.
         seam = np.exp(-(Y / .0045) ** 2) * (np.abs(X) > A * .9) + (~front[None, :]) * (np.exp(-(X / .004) ** 2) + np.exp(-((np.abs(X) - .105 - .02 * d) / .004) ** 2)) * smooth(.06, .14, d)
         off = off - .0022 * clamp(seam)
@@ -301,7 +310,7 @@ class Garment:
         off = off - .004 * smooth(-s.hem - .012, -s.hem, d) + .0018 * np.exp(-((d - (-s.hem - .030)) / .004) ** 2) * -1
         P = base + N * off[..., None]
         # Неровный край подола.
-        P[:, :, 2] += .006 * grow * np.sin(a * 5 + ph)[None, :] * (v[:, None] ** 3)
+        P[:, :, 2] += .0012 * grow * np.sin(a * 5 + ph)[None, :] * (v[:, None] ** 3)
         inside = np.zeros((rows, cols), bool)
         if s.vee:
             V = s.vee * (1 - d / s.vd)
@@ -315,57 +324,81 @@ class Garment:
         hem = P[-1].copy(); inner = hem * np.array([.93, .68, 1]); inner[:, 2] += .012
         up = inner.copy(); up[:, 2] += .09
         grid(s.name + '.lining', np.stack([hem, inner, up]), closed=True, flip=flip)
+        theta = np.linspace(0, PI, 11)[None, :, None]
+        for sign in (1, -1):
+            js = [j for j in range(cols // 2) if sign * P[0, j, 0] > s.neck - .006]
+            back = P[0, js]; front_ = P[0, [cols - 1 - j for j in js]]
+            centre = (back + front_)[:, None, :] / 2; half = (back - front_)[:, None, :] / 2
+            high = np.minimum(np.linalg.norm(half[..., :2], axis=2), .011) * smooth(s.neck - .006, s.neck + .022, np.abs(centre[..., 0])) + .0004
+            Q = centre + half * np.cos(theta)
+            Q[..., 2] += high * np.sin(theta[..., 0])
+            Q[:, 0] = back; Q[:, -1] = front_
+            grid(s.name + '.shell', Q, flip=np.mean(normals(Q, False)[:, 5, 2]) < 0)
+        s.weld = getattr(s, 'weld', set()) | {tuple(np.round(q, 5)) for q in P[0]}
+        WELD.update(s.weld)
         s.P = P
 
     def sleeve(s, side):
-        L = s.reach; w = s.sw
-        top = s.S(w)
-        path = spline([(side * (w - .055), .000, top - .004), (side * (w - .004), -.002, top - .045), (side * (w + .024), -.004, top - .13),
-                       (side * (w + .030), .002, top - .31), (side * (w + .022), -.006, top - .46), (side * (w + .020), -.030, top - L)], int(L / .0052))
-        n = len(path); sides = 64
+        """Рукав висит почти отвесно: плоский (сбоку широкий, в толщину тонкий), ровно сужается к манжете."""
+        L = s.reach; g = s.rnd
+        top = s.S(s.sw)
+        n = int(L / .0048); sides = 72
         t = np.linspace(0, 1, n)
         dist = t * L
-        rx = np.interp(t, [0, .06, .16, .45, .62, 1], [.012, .030, s.arm[0] * .94, s.arm[0] * .84, s.arm[0] * .86, s.arm[1]])
-        ry = np.interp(t, [0, .06, .16, .45, .62, 1], [.016, .036, s.arm[0] * .92, s.arm[0] * .66, s.arm[0] * .62, s.arm[1] * .60])
+        a0_, a1_ = s.arm
+        rx = np.interp(t, [0, .04, .10, .22, .50, 1], [.004, .012, .022, a0_ * .72, a0_ * .64, a1_ * .62])
+        ry = np.interp(t, [0, .04, .10, .22, .50, 1], [.005, .017, .033, a0_ * 1.24, a0_ * 1.18, a1_ * 1.10])
+        head = float(s.S(s.sw - .016)) - .018
+        z = head - t * (L - (s.top - head))
+        # Наружный край идёт от плечевого шва и лишь чуть выступает за бок: плечо лежит по плечикам, без шара.
+        out = np.interp(t, [0, .10, .26, .55, 1], [-.022, .003, .020, .027, .020])
+        edge = np.array([float(s.width(min(s.top - zz, .36))) for zz in z])
+        path = np.stack([side * (edge + out - rx), np.interp(t, [0, .45, .70, 1], [-.001, -.002, -.009, -.026]), z], 1)
         T = np.gradient(path, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
         e1 = np.array([side, 0, 0], float) - T * (T[:, 0:1] * side); e1 /= np.linalg.norm(e1, axis=1, keepdims=True)
         e2 = np.cross(T, e1)
         a = np.linspace(0, 2 * PI, sides, endpoint=False)
         A = a[None, :]; D = dist[:, None]
-        g = s.rnd
-        elbow = .34 + g.uniform(-.03, .03)
-        # Заломы на локте косыми кольцами и сборка у низа.
-        deep = 1 if s.quilt else 1.3
-        k = 1 + .065 * deep * np.exp(-((D - elbow) / .075) ** 2) * np.sin(2 * PI * (D - elbow) / .058 + 1.6 * np.cos(A + 1) + g.uniform(0, 6)) * (.55 + .45 * np.cos(A - 2.4))
-        k += .06 * deep * np.exp(-((D - L + .10) / .055) ** 2) * np.sin(2 * PI * D / .040 + 2.1 * np.sin(A) + g.uniform(0, 6))
-        k += .07 * np.exp(-((D - .17) / .06) ** 2) * np.sin(2 * PI * D / .085 + A)
+        turn = lambda v: np.angle(np.exp(1j * v))
         off = np.zeros((n, sides))
-        for j in range(7):
-            a0, d0 = g.uniform(0, 2 * PI), g.uniform(.12, L - .08)
-            span = np.angle(np.exp(1j * (A - a0)))
-            slant = (D - d0) - .045 * span * g.choice((-1, 1))
-            off += deep * g.uniform(.0018, .0042) * np.exp(-(slant / .012) ** 2) * np.exp(-(span / 1.1) ** 2)
         if s.quilt:
-            f = (D / (s.pitch * .82)) % 1.0
-            there = smooth(.02, .09, D) * (1 - smooth(L - .08, L - .055, D))
-            gap = np.minimum(f, 1 - f) * s.pitch * .82
-            off = off * .4 + s.quilt * .72 * (np.abs(np.sin(PI * f)) ** .42 - .62) * there
-            off = off - .0024 * np.exp(-(gap / .0058) ** 2) * there
-            off = off + .0015 * np.exp(-((gap - .010) / .009) ** 2) * np.sin(A * 9 + 3 * np.sin(A * 3 + np.floor(D / (s.pitch * .82)) * 1.9)) * there
+            f = (D / s.pitch) % 1.0
+            there = smooth(.03, .10, D) * (1 - smooth(L - .085, L - .060, D))
+            off = off + .0048 * (np.abs(np.sin(PI * f)) ** .5 - .72) * there
+        else:
+            elbow = .34 + g.uniform(-.025, .025)
+            # Два-три косых залома у локтя.
+            lean = g.uniform(-.7, .7)
+            for d0, tilt, deep in ((elbow - .055, .030, .0044), (elbow - .004, .044, .0060), (elbow + .058, .024, .0038)):
+                slant = D - d0 - tilt * np.sin(A + lean + g.uniform(-.2, .2))
+                most = np.exp(-(turn(A - g.uniform(-.7, .7)) / 1.3) ** 2)
+                off += deep * most * (.6 * np.exp(-((slant - .017) / .014) ** 2) - np.exp(-(slant / .011) ** 2))
+            # Длинные мягкие складки от плеча вниз.
+            for a0, sign, high, swing in ((-.80, 1, .0048, 1.4), (-.10, -1, .0060, -1.0), (.60, 1, .0044, 1.2), (1.60, -1, .0040, -1.3)):
+                span = turn(A - a0 - g.uniform(-.2, .2) - swing * D)
+                off += sign * high * np.exp(-(span / .27) ** 2) * smooth(.05, .13, D) * (1 - smooth(.36, .54, D))
+        if s.name == 'leather':
+            # Мелкие заломы кожи у локтя.
+            for j in range(8):
+                slant = D - (.34 + (j - 3.5) * .016) - g.uniform(-.018, .018) * np.sin(A + g.uniform(0, 6))
+                off += .0024 * (.7 * np.exp(-((slant - .007) / .0048) ** 2) - np.exp(-(slant / .0048) ** 2)) * np.exp(-(turn(A - g.uniform(-1.1, 1.1)) / 1.0) ** 2)
+        seam_at = lambda v: .042 + .15 * (np.abs(v) / 1.7) ** 1.7
+        off -= .0009 * np.exp(-((D - seam_at(turn(A))) / .0080) ** 2) * (np.abs(turn(A)) < 1.75)
         # Шов рукава сзади и подгибка.
-        off -= .0018 * np.exp(-(np.angle(np.exp(1j * (A - PI * .62))) * .04 / .0040) ** 2)
-        off -= .0016 * np.exp(-((D - L + .028) / .0035) ** 2)
-        ripple = np.array([[noise.fractal(Vector((math.cos(q) * 2.2 + s.seed * side, math.sin(q) * 2.2, dd * 22)), 1.0, 2.0, 3) for q in a] for dd in dist])
-        off += s.ripple * ripple
-        if s.quilt:
-            # Под резинкой рукав гладкий: складки не должны протыкать манжету.
-            fade = 1 - smooth(L - .085, L - .062, D)
-            k = 1 + (k - 1) * fade; off = off * fade
-        R = (rx[:, None] * k * np.cos(A))[..., None] * e1[:, None, :] + (ry[:, None] * k * np.sin(A))[..., None] * e2[:, None, :]
+        off -= .0016 * np.exp(-(turn(A - PI * .62) * .04 / .0040) ** 2)
+        off -= .0014 * np.exp(-((D - L + .028) / .0035) ** 2)
+        ripple = np.array([[noise.fractal(Vector((math.cos(q) * 2.2 + s.seed * side, math.sin(q) * 2.2, dd * 16)), 1.0, 2.0, 3) for q in a] for dd in dist])
+        off += .30 * s.ripple * ripple * smooth(.04, .12, D)
+        R = (rx[:, None] * np.cos(A))[..., None] * e1[:, None, :] + (ry[:, None] * np.sin(A))[..., None] * e2[:, None, :]
         N = R / np.maximum(np.linalg.norm(R, axis=2, keepdims=True), 1e-9)
         P = path[:, None, :] + R + N * off[..., None]
         flip = np.mean(np.sum(normals(P, True) * N, axis=2)[n // 2]) < 0
         grid(s.name + '.shell', P, closed=True, flip=flip, caps=(True, False))
+        line = []
+        for v in np.linspace(-1.7, 1.7, 60):
+            i = int(np.argmin(np.abs(dist - seam_at(v)))); j = int(round((v % (2 * PI)) / (2 * PI) * sides)) % sides
+            line.append(P[i, j] + N[i, j] * .0008)
+        tube(s.name + '.lining', line, .0008, sides=5, up=(1, 0, 0))
         # Внутри манжеты темно и пусто.
         end = P[-1]; inner = path[-1] + (end - path[-1]) * .84; deep = inner - T[-1] * .075
         grid(s.name + '.lining', np.stack([end, inner, deep]), closed=True, flip=flip, caps=(False, True))
@@ -455,24 +488,32 @@ class Garment:
             for a, b, g in ((P[0], Q[0], not fl), (P[-1], Q[-1], fl), (P[:, 0], Q[:, 0], fl), (P[:, -1], Q[:, -1], not fl)):
                 grid(s.name + '.shell', np.stack([a, b]), flip=g)
 
-    def collar(s, high=.030, fall=.060, points=.035, spread=.094, front=.050, name='shell'):
+    def collar(s, high=.030, fall=.060, points=.035, spread=.094, front=.050, name='shell', drop=0):
         """Отложной воротник: стойка вокруг шеи и отворот наружу."""
         t = s.top
         yf = float(s.surface(s.neck * .8, .06, True)[1])
         path = spline([(-spread * .62, yf - .002, t - front - .020), (-.066, -.016, t - .006), (-.048, .022, t + .006), (0, .034, t + .010), (.048, .022, t + .006), (.066, -.016, t - .006), (spread * .62, yf - .002, t - front - .020)], 61)
+        if drop:
+            path[:, 2] -= drop * np.sin(PI * np.linspace(0, 1, 61)) ** .35
         u = np.linspace(-1, 1, 61)
         tip = np.abs(u) ** 3
         rows = []
         out = path[:, :2].copy(); out[:, 1] -= .002
         out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
         out = np.column_stack([out, np.zeros(61)])
-        for k, (o, z) in enumerate(((.000, -.012), (.002, high * .55), (.006, high), (.013, high + .004), (.022, high - .006), (.028, high - .030), (.032, high - fall))):
+        flat = ((.000, -.012), (.003, high * .6), (.009, high), (.019, high - .001), (.030, high - .007), (.040, high - fall * .6), (.048, high - fall))
+        upright = ((.000, -.012), (.002, high * .55), (.006, high), (.013, high + .004), (.022, high - .006), (.028, high - .030), (.032, high - fall))
+        for k, (o, z) in enumerate(flat if drop else upright):
             zz = np.full(61, z, float)
             if k >= 5:
                 zz = zz - points * tip * (k - 4) / 2
             p = path + out * (o + (.010 * tip * (k >= 5))[:, None])
             p[:, 2] += zz
             p[:, 1] -= .010 * tip * (k >= 4)
+            if drop and k:
+                # Лежит на плече, а не тонет в нём.
+                on = np.abs(p[:, 1]) < .022
+                p[:, 2] = np.where(on, np.maximum(p[:, 2], s.S(p[:, 0]) + .0125), p[:, 2])
             rows.append(p)
         P = np.array(rows).transpose(1, 0, 2)
         fl = np.mean(np.sum(normals(P, False)[30, 4:] * out[30], axis=1)) < 0
@@ -485,7 +526,7 @@ class Garment:
     def stand(s, high=.062, thick=.014, name='shell', quilt=0):
         t = s.top
         yf = float(s.surface(0, .055, True)[1])
-        path = spline([(-.004, yf - .006, t - .040), (-.052, yf * .6, t - .022), (-.070, .000, t - .004), (-.048, .030, t + .004), (0, .038, t + .006), (.048, .030, t + .004), (.070, .000, t - .004), (.052, yf * .6, t - .022), (.004, yf - .006, t - .040)], 72)
+        path = spline([(-.004, yf - .006, t - .040), (-.052, yf * .6, t - .022), (-.070, .000, t - .004), (-.048, .030, t - .012), (0, .038, t - .012), (.048, .030, t - .012), (.070, .000, t - .004), (.052, yf * .6, t - .022), (.004, yf - .006, t - .040)], 72)
         out = path[:, :2] / np.maximum(np.linalg.norm(path[:, :2], axis=1, keepdims=True), 1e-9)
         out = np.column_stack([out, np.zeros(72)])
         a = np.linspace(0, 2 * PI, 20, endpoint=False)
@@ -556,15 +597,15 @@ class Garment:
     def epaulettes(s):
         for sx in (-1, 1):
             xs = np.linspace(sx * .078, sx * .192, 18)
-            A = [(x, -.018, float(s.S(x)) + .0045) for x in xs]
-            B = [(x, .018, float(s.S(x)) + .0045) for x in xs]
+            A = [(x, -.018, float(s.S(x)) + .0130) for x in xs]
+            B = [(x, .018, float(s.S(x)) + .0130) for x in xs]
             for i, x in enumerate(xs):
                 dd = s.top - float(s.S(x)) + .02
                 A[i] = (x, A[i][1], A[i][2]); B[i] = (x, B[i][1], B[i][2])
             A, B = np.array(A), np.array(B)
             lift = lambda u, w: np.stack([np.zeros((18, 6)), np.zeros((18, 6)), .004 * np.sin(PI * w) * np.ones((18, 1))], -1)
             sheet(s.name + '.shell', A if sx > 0 else B, B if sx > 0 else A, 6, .004, lift)
-            disc(s.name + '.trim', (sx * .092, 0, float(s.S(sx * .092)) + .010), (0, 0, 1), .0085, .004)
+            disc(s.name + '.trim', (sx * .092, 0, float(s.S(sx * .092)) + .019), (0, 0, 1), .0085, .004)
 
     def base(s):
         s.torso(); s.sleeve(-1); s.sleeve(1)
@@ -572,7 +613,7 @@ class Garment:
 
 def coat():
     g = Garment('coat', hem=-1.09, seed=3, vee=.066, vd=.34, placket=.026, flute=.012, flutes=8, ripple=.0017, reach=.66)
-    g.base(); g.lapels(.112); g.collar(high=.026, fall=.048, points=.010, spread=.10, front=.030)
+    g.base(); g.lapels(.112); g.collar(drop=.016, high=.007, fall=.034, points=.010, spread=.10, front=.030)
     for d in (.40, .52, .64):
         g.button(.002, d, r=.013)
     for sx in (-1, 1):
@@ -588,7 +629,7 @@ def trench():
     g = Garment('trench', hem=-1.075, seed=8, vee=.070, vd=.27, placket=.066, flute=.015, flutes=10, ripple=.0027, reach=.66,
                 half=[(0, .220), (.08, .228), (.28, .212), (.49, .176), (.70, .224), (1.1, .262)],
                 deep=[(0, .012), (.06, .028), (.16, .040), (.40, .030), (.49, .022), (.62, .036), (1.1, .046)])
-    g.base(); g.lapels(.128); g.collar(high=.034, fall=.062, points=.022, spread=.108, front=.045); g.belt(); g.epaulettes()
+    g.base(); g.lapels(.128); g.collar(high=.007, fall=.034, points=.022, spread=.108, front=.045, drop=.016); g.belt(); g.epaulettes()
     for d in (.31, .40, .585, .69):
         g.button(.046, d, r=.0115); g.button(-.052, d, r=.0115)
     for sx in (-1, 1):
@@ -602,10 +643,10 @@ def trench():
 
 
 def parka():
-    g = Garment('puffer', hem=-.99, seed=5, quilt=.012, pitch=.092, flute=.004, flutes=7, ripple=.0030, reach=.65, arm=(.058, .040), sw=.215, placket=.004,
+    g = Garment('puffer', hem=-.99, seed=5, quilt=.009, pitch=.092, flute=.004, flutes=7, ripple=.0030, reach=.65, arm=(.052, .040), sw=.215, placket=.004,
                 half=[(0, .232), (.08, .248), (.30, .246), (.55, .228), (.75, .240), (1.0, .236)],
-                deep=[(0, .016), (.06, .044), (.16, .066), (.45, .060), (.75, .064), (1.0, .054)])
-    g.base(); g.stand(.070, .030); g.hood()
+                deep=[(0, .014), (.06, .034), (.16, .050), (.45, .046), (.75, .048), (1.0, .042)])
+    g.base(); g.stand(.050, .030); g.hood()
     g.zipper(.055, .93, x=.004)
     for sx in (-1, 1):
         g.strip('tape', [(sx * .135, .56), (sx * .165, .69)], .010, .012, .004, 24)
@@ -615,7 +656,7 @@ def parka():
 
 def peacoat():
     g = Garment('peacoat', hem=-.88, seed=12, vee=.062, vd=.27, placket=.068, flute=.006, flutes=7, ripple=.0011, reach=.65)
-    g.base(); g.lapels(.130); g.collar(high=.034, fall=.065, points=.012, spread=.106, front=.040)
+    g.base(); g.lapels(.130); g.collar(drop=.016, high=.007, fall=.034, points=.012, spread=.106, front=.040)
     for d in (.32, .45, .58):
         g.button(.050, d, r=.0135); g.button(-.056, d, r=.0135)
     for sx in (-1, 1):
@@ -630,7 +671,7 @@ def blazer():
     g = Garment('blazer', hem=-.82, seed=21, vee=.072, vd=.40, placket=.014, flute=.004, flutes=6, ripple=.0010, reach=.63, arm=(.043, .033),
                 half=[(0, .220), (.08, .226), (.25, .214), (.45, .190), (.62, .214), (.85, .222)],
                 deep=[(0, .012), (.06, .030), (.16, .038), (.45, .028), (.65, .034), (.85, .038)])
-    g.base(); g.lapels(.100); g.collar(high=.022, fall=.040, points=.006, spread=.092, front=.028)
+    g.base(); g.lapels(.100); g.collar(high=.017, fall=.040, points=.006, spread=.092, front=.028)
     g.button(0, .43, r=.0105); g.button(0, .52, r=.0105)
     for sx in (-1, 1):
         g.flap(sx * .10 - .058, sx * .10 + .058, .55, .592)
@@ -645,7 +686,7 @@ def field():
     g = Garment('field', hem=-.80, seed=31, vee=.030, vd=.14, placket=.004, flute=.005, flutes=6, ripple=.0028, reach=.63, arm=(.048, .036),
                 half=[(0, .224), (.08, .234), (.30, .228), (.48, .208), (.65, .230), (.85, .236)],
                 deep=[(0, .012), (.06, .032), (.16, .046), (.48, .032), (.65, .044), (.85, .042)])
-    g.base(); g.collar(high=.032, fall=.060, points=.030, spread=.100, front=.040)
+    g.base(); g.collar(high=.017, fall=.060, points=.030, spread=.100, front=.040)
     g.zipper(.15, .77, x=.004)
     g.strip('shell', [(.022, .14), (.024, .45), (.024, .78)], .030, .0125, .004)
     for d in (.17, .34, .52, .70):
@@ -678,10 +719,10 @@ def leather():
 
 
 def shortdown():
-    g = Garment('down', hem=-.73, seed=55, quilt=.011, pitch=.078, flute=.003, flutes=6, ripple=.0027, reach=.63, arm=(.055, .038), sw=.214, placket=.004,
+    g = Garment('down', hem=-.73, seed=55, quilt=.008, pitch=.078, flute=.003, flutes=6, ripple=.0027, reach=.63, arm=(.050, .038), sw=.214, placket=.004,
                 half=[(0, .228), (.08, .244), (.30, .240), (.55, .224), (.75, .218)],
                 deep=[(0, .016), (.06, .042), (.16, .062), (.45, .056), (.75, .048)])
-    g.base(); g.stand(.078, .030)
+    g.base(); g.stand(.050, .030)
     g.zipper(.03, .70, x=.004)
     for sx in (-1, 1):
         g.strip('tape', [(sx * .13, .47), (sx * .165, .59)], .010, .012, .004, 24)
@@ -1075,11 +1116,15 @@ def make(name):
         for p, f in chunks:
             verts += p.tolist(); faces += [[v + at for v in q] for q in f]; at += len(p)
         me = bpy.data.meshes.new(key); me.from_pydata(verts, [], faces); me.update()
+        if name in GARMENTS and key.endswith('.shell'):
+            bm = bmesh.new(); bm.from_mesh(me)
+            bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if tuple(np.round(np.array(v.co), 5)) in WELD], dist=2e-5)
+            bm.to_mesh(me); bm.free()
         o = bpy.data.objects.new(key, me); scene.collection.objects.link(o); made.append(o)
     tris = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
-    fine = [o for o in made if o.name.split('.')[1] in KEEP]
+    fine = [o for o in made if o.name.split('.')[1] in KEEP or name in GARMENTS and o.name.endswith('.lining')]
     coarse = [o for o in made if o not in fine]
-    ratio = min(1, max(2000, BUDGET[name] - sum(map(tris, fine))) / max(1, sum(map(tris, coarse))))
+    ratio = min(1, max(2000, BUDGET[name] - sum(tris(o) for o in fine if not o.name.endswith('.lining'))) / max(1, sum(map(tris, coarse))))
     for o in coarse:
         if tris(o) > 300:
             m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio
@@ -1101,21 +1146,91 @@ def make(name):
 world = bpy.data.worlds.new('w'); scene.world = world
 scene.render.engine = 'CYCLES'; scene.cycles.samples = 48; scene.render.bake.target = 'VERTEX_COLORS'
 names = ONLY or ['hanger', *GARMENTS, *EXTRAS, *SHOES]
+# Где висит вещь (как в src/rooms/hallway/wardrobe.js): место вдоль штанги, высота от верхней штанги, поворот.
+PLACE = {'coat': (.115, 0, .07), 'puffer': (.262, 0, -.03), 'trench': (.440, 0, .07), 'peacoat': (.655, 0, -.06), 'blazer': (.797, 0, .02), 'leather': (.934, 0, -.06),
+         'field': (.135, -1.14, -.04), 'down': (.30, -1.14, .05)}
+AGAIN = {'leather': (.47, -1.14, -.03), 'blazer': (.62, -1.14, .07)}
+built = {name: make(name) for name in names}
+bpy.context.view_layer.update()
+
+
+def placed(o, at):
+    m = Matrix.Translation((0, at[0], at[1])) @ Matrix.Rotation(at[2], 4, 'Z')
+    me = o.data; me.calc_loop_triangles()
+    return [m @ v.co for v in me.vertices], [list(t.vertices) for t in me.loop_triangles]
+
+
+verts, faces, trees = [], [], {}
+
+
+def occlude(points, tris):
+    at = len(verts); verts.extend(points); faces.extend([[at + i for i in t] for t in tris])
+
+
+for table in (PLACE, AGAIN):
+    for name, at in table.items():
+        if name in built:
+            mine = [placed(o, at) for o in built[name] if not o.name.endswith('.lining')]
+            for points, tris in mine:
+                occlude(points, tris)
+            whole, wt = [], []
+            for points, tris in mine:
+                wt += [[len(whole) + i for i in t] for t in tris]; whole += points
+            trees[(name, at[1] < 0)] = (BVHTree.FromPolygons(whole, wt), whole)
+            print('RAIL', name, sum(math.hypot(q.x, q.z - at[1]) < .0125 for q in whole), flush=True)
+# Боковые стенки, задняя стенка и полка.
+for quad in ([(-.33, -.002, -2.3), (.29, -.002, -2.3), (.29, -.002, .15), (-.33, -.002, .15)], [(-.33, 1.084, -2.3), (.29, 1.084, -2.3), (.29, 1.084, .15), (-.33, 1.084, .15)],
+             [(.29, 0, -2.3), (.29, 1.084, -2.3), (.29, 1.084, .15), (.29, 0, .15)], [(-.33, 0, .15), (.29, 0, .15), (.29, 1.084, .15), (-.33, 1.084, .15)]):
+    occlude([Vector(q) for q in quad], [[0, 1, 2], [0, 2, 3]])
+around = BVHTree.FromPolygons(verts, faces)
+for low, row in ((False, ('coat', 'puffer', 'trench', 'peacoat', 'blazer', 'leather')), (True, ('field', 'down', 'leather', 'blazer'))):
+    for one, two in zip(row, row[1:]):
+        if (one, low) in trees and (two, low) in trees:
+            print('OVERLAP', 'low' if low else 'up', one, two, len(trees[(one, low)][0].overlap(trees[(two, low)][0])), flush=True)
+    for name in row:
+        if (name, low) in trees:
+            pts = trees[(name, low)][1]
+            print('SIZE', 'low' if low else 'up', name, 'along %.3f %.3f back %.3f' % (min(p.y for p in pts), max(p.y for p in pts), max(p.x for p in pts)), flush=True)
+
+FAR, RAYS = .17, 32
+ways = []
+for i in range(RAYS):
+    z = math.sqrt((i + .5) / RAYS); q = i * 2.39996; r = math.sqrt(1 - z * z); ways.append((r * math.cos(q), r * math.sin(q), z))
+
+
+def shade(o, at):
+    """Насколько открыта каждая точка: складки и бок у соседней вещи темнее."""
+    m = Matrix.Translation((0, at[0], at[1])) @ Matrix.Rotation(at[2], 4, 'Z'); turned = m.to_3x3()
+    out = np.ones(len(o.data.vertices), np.float32)
+    normals_ = [v.vector.copy() for v in o.data.vertex_normals]
+    for k, v in enumerate(o.data.vertices):
+        n = (turned @ normals_[k]).normalized(); t = n.orthogonal().normalized(); b = n.cross(t); start = m @ v.co + n * .0025; hit = 0.0
+        for x, y, z in ways:
+            d = around.ray_cast(start, t * x + b * y + n * z, FAR)[3]
+            if d is not None:
+                hit += 1 - d / FAR
+        out[k] = 1 - .90 * hit / RAYS
+    return out
+
+
 out, blob, total = [], b'', 0
 for name in names:
-    made = make(name)
-    world.light_settings.distance = .11 if name in GARMENTS else .050 if name in EXTRAS else .030
+    made = built[name]
+    world.light_settings.distance = .050 if name in EXTRAS else .030
     for o in scene.collection.objects:
         o.hide_render = o not in made
     for o in made:
-        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
-        # Изнанка лежит вплотную под краем: ткань запекается без неё, иначе по подолу тянется тень.
-        for q in made:
-            q.hide_render = q is not o and q.name.endswith('.lining')
-        bpy.ops.object.bake(type='AO')
+        if name in GARMENTS:
+            air = shade(o, PLACE[name])
+        else:
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+            for q in made:
+                q.hide_render = q is not o and q.name.endswith('.lining')
+            bpy.ops.object.bake(type='AO')
+            rgba = np.zeros(len(o.data.vertices) * 4, np.float32); o.data.color_attributes[0].data.foreach_get('color', rgba); air = np.clip(rgba[0::4], 0, 1).astype(np.float32)
         me = o.data; me.calc_loop_triangles(); n = len(me.vertices)
-        co = np.zeros(n * 3, np.float32); no = np.zeros(n * 3, np.float32); tri = np.zeros(len(me.loop_triangles) * 3, np.int32); air = np.zeros(n * 4, np.float32)
-        me.vertices.foreach_get('co', co); me.vertices.foreach_get('normal', no); me.loop_triangles.foreach_get('vertices', tri); me.color_attributes[0].data.foreach_get('color', air)
+        co = np.zeros(n * 3, np.float32); no = np.zeros(n * 3, np.float32); tri = np.zeros(len(me.loop_triangles) * 3, np.int32)
+        me.vertices.foreach_get('co', co); me.vertices.foreach_get('normal', no); me.loop_triangles.foreach_get('vertices', tri)
         flip = lambda v: np.stack([v[0::3], v[2::3], -v[1::3]], 1).astype(np.float32)
         if name in GARMENTS or name in EXTRAS or name == 'hanger':
             xyz = flip(co); nrm = flip(no)
@@ -1123,11 +1238,8 @@ for name in names:
             # Обувь: на сайте подошва в сторону +x, нос вверх по y.
             turn = lambda v: np.stack([-v[2::3], v[1::3], v[0::3]], 1).astype(np.float32)
             xyz = turn(co); nrm = turn(no)
-        a = np.clip(air[0::4], 0, 1).astype(np.float32)
-        blob += xyz.tobytes() + nrm.tobytes() + a.tobytes() + tri.astype(np.uint32).tobytes()
+        blob += xyz.tobytes() + nrm.tobytes() + air.tobytes() + tri.astype(np.uint32).tobytes()
         out.append({'name': o.name, 'vertices': n, 'indices': len(tri)}); total += len(tri) // 3
-    for o in made:
-        bpy.data.objects.remove(o)
     print(f'{name}: всего {total} треугольников, {time.time() - start:.0f} с', flush=True)
 target = WORK + ('wardrobe' if not ONLY else 'part')
 open(target + '.mesh', 'wb').write(blob); json.dump(out, open(target + '.json', 'w'))

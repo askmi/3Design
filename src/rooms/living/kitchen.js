@@ -62,14 +62,14 @@ export function buildKitchen({kit,m,make,quartz,gear}){
   box(near,near+.020,ledge,slab,n0+lid,n1-lid,bronze,'Рамка ниши',.0008)
   upperPart(()=>{box(near,near+.020,over-lid,over,n0+lid,n1-lid,bronze,'Рамка ниши',.0008);box(near+.020,wall-lid,over-lid,over-.0015,n0,n1,lining,'Верх ниши')})
  })
- // The polished arris of the inner frame: the thin light line round the niche on the picture of the owner.
- as('kit-frame',()=>{const near=face-.0092,w=.0021;for(const z of [n0+lid-w+.0014,n1-lid-.0014])box(near,near+.008,slab+.0014,over-lid+w-.0028,z,z+w,m.arris,'Кромка рамки',.0004);upperPart(()=>box(near,near+.008,over-lid-.0014,over-lid+w-.0014,n0+lid+.0016,n1-lid-.0016,m.arris,'Кромка рамки',.0004));for(const [a,b] of [[columns[0],columns[1]],[columns[4],columns[5]]]){const o=deck(face+.003,wall-.008,2.2545,2.2575,a+.004,b-.004,'Срез пенала');o.userData.lid=true;o.visible=false}})
+ // The arris of the inner frame, in the tone of the frame: the owner wants no light line round the niche.
+ as('kit-frame',()=>{const near=face-.0092,w=.0021;for(const z of [n0+lid-w+.0014,n1-lid-.0014])box(near,near+.008,slab+.0014,over-lid+w-.0028,z,z+w,bronze,'Кромка рамки',.0004);upperPart(()=>box(near,near+.008,over-lid-.0014,over-lid+w-.0014,n0+lid+.0016,n1-lid-.0016,bronze,'Кромка рамки',.0004));for(const [a,b] of [[columns[0],columns[1]],[columns[4],columns[5]]]){const o=deck(face+.003,wall-.008,2.2545,2.2575,a+.004,b-.004,'Срез пенала');o.userData.lid=true;o.visible=false}})
  as('kit-plinth',()=>{
   const [u,v]=dock;box(face+.050,face+.066,.002,.1005,columns[0]+.0015,u-.0015,bronze,'Цоколь');box(face+.050,face+.066,.002,.1005,v+.0015,columns[5]-thick-.0035,bronze,'Цоколь');box(face+.052,wall,0,.002,columns[0],u-.002,seam);box(face+.052,wall,0,.002,v+.002,columns[5]-thick-.001,seam)
   for(const y of [.040,.055,.070])box(face+.0487,face+.0502,y,y+.007,1.43,1.80,seam,'Решётка холодильника')
  })
- // The grip runs under the worktop and ends at the frame of the niche: the front of the fridge is one piece.
- as('kit-grip',()=>{const a=columns[1],b=n1-.0005;box(face+.022,face+.026,grip-.004,ledge+.001,a,b,lining,'Профиль-выемка');box(face+.0015,face+.022,ledge-.002,ledge,a,b,bronze,'Профиль-выемка')})
+ // The grip runs under the worktop and goes on over the fridge: there it parts the freezer from the fridge, and both doors are taken by it.
+ as('kit-grip',()=>{const a=columns[1],b=n1-.0005,c=columns[5]-thick-.001;box(face+.022,face+.026,grip-.0005,ledge-.002,b,c,lining,'Профиль-выемка');box(face+.0015,face+.022,ledge-.002,ledge,b,c,bronze,'Профиль-выемка');box(face+.022,face+.026,grip-.004,ledge+.001,a,b,lining,'Профиль-выемка');box(face+.0015,face+.022,ledge-.002,ledge,a,b,bronze,'Профиль-выемка')})
  // Walls between the columns, floors of the units, the back.
  as('kit-body',()=>{
   const x0=face+.0275,x1=wall-.002,sides=[],w=columns[5]-thick-.0005;for(const z of columns){const at=z===columns[0]?z+.0095:z===columns[5]?w-.0095:z,tall=[columns[0],columns[1],columns[4],columns[5]].includes(z);sides.push(cube(x0,x1,.1,tall?2.25:slab-.02,at-.009,at+.009))}
@@ -92,8 +92,8 @@ export function buildKitchen({kit,m,make,quartz,gear}){
  })
  as('kit-splashback',()=>mesh(slabbed(new T.BoxGeometry(lid,under-slab+.018,n1-n0).toNonIndexed().translate(wall-lid/2,(slab+.002+under+.02)/2,(n0+n1)/2)),quartz,0,0,0,'Фартук • Piatra Grey'))
  as('kit-sockets',()=>{
-  // Three sockets cut out of the same slab, sheet 8: 1100 mm.
-  for(const z of [.220,.303,.386]){
+  // Two sockets cut out of the same slab, sheet 8: 1100 mm.
+  for(const z of [.2615,.3445]){
    // Flush with the stone: a plate in a thin dark joint, without a top edge that would catch the strip.
    const set=(g,x,mm,name,y=1.10,zz=z)=>mesh(slabbed(g.rotateY(-pi/2).translate(wall-lid-x,y,zz)),mm,0,0,0,name),disc=(r,...q)=>set(new T.CircleGeometry(r,40),...q)
    set(new T.PlaneGeometry(.0812,.0812),.0012,seam,'Шов розетки');set(new T.PlaneGeometry(.080,.080),.0024,quartz,'Розетка в камне');disc(.0203,.0036,seam,'Гнездо розетки');disc(.0195,.0048,quartz,'Гнездо розетки')
@@ -130,7 +130,7 @@ export function buildKitchen({kit,m,make,quartz,gear}){
   const turned=(r,a,b,c=.0008)=>[[0,a],[r-c,a],[r,a+c],[r,b-c],[r-c,b],[0,b]]
   body(turned(.0275,.0002,.0095),g,0,0,name);body(turned(.0208,.0095,.050),g,0,0,name)
   const across=(r,a,b,c)=>mesh(lathe(turned(r,a,b,c),56).rotateX(pi/2),g,x,top+.063,z,name);across(.0230,-.0560,.0240,.0005);across(.0230,-.0775,-.0570,.0012);across(.0230,.0250,.0775,.0012);mesh(lathe(turned(.0219,-.060,.060),40).rotateX(pi/2),seam,x,top+.063,z,name)
-  body(turned(.0048,.082,.139),g,0,0,name+' • рычаг воды').position.z=z+.0560;body(turned(.0041,.082,.105),g,0,0,name+' • рычаг питьевой воды').position.z=z-.0640
+  const lever=mesh(lathe(turned(.0048,.019,.076),48),g,x,top+.063,z+.0560,name+' • рычаг воды');body(turned(.0041,.082,.105),g,0,0,name+' • рычаг питьевой воды').position.z=z-.0640
   // The post with its joints, the collar of the hose.
   body(turned(.0131,.070,.317),seam,0,0,name);for(const [a,b] of [[.076,.1065],[.1071,.2710],[.2716,.3000],[.3006,.3180]])body(turned(.0137,a,b,.0004),g,0,0,name+' • стойка')
   // The black hose goes up, over and down into the spray.
@@ -140,6 +140,8 @@ export function buildKitchen({kit,m,make,quartz,gear}){
   body(turned(.0132,.2060,.2110,.0010),seam,-reach,0,name+' • лейка');body(turned(.0152,.2200,.3215),seam,-reach,0,name+' • лейка');body(turned(.0162,.2100,.3015,.0010),g,-reach,0,name+' • лейка');body(turned(.0162,.3022,.3230,.0007),g,-reach,0,name+' • лейка')
   // The flat bar from the post holds the spray, the small spout of the drinking water hangs under it.
   mesh(new RoundedBoxGeometry(reach-.0128-.0158,.0072,.0140,2,.0008),g,(x-.0128+X+.0158)/2,top+.2900,z,name+' • планка');body(turned(.0088,.2640,.2870),g,-reach+.056,0,name+' • носик питьевой воды');body(turned(.0069,.2625,.2650,.0004),seam,-reach+.056,0,name+' • носик питьевой воды')
+  // A click tips the lever towards the room and the water runs out of the spray into the bowl.
+  mechanism('kit-tap',t=>{lever.rotation.z=.62*t},.35);kit.faucet('kit-tap',{x:X,z,top:top+.2062,foot:.7965,r:.0085,bowl:[bowl[0]+.012,bowl[1]-.012,bowl[2]+.012,bowl[3]-.012]})
  })
  as('kit-decor',()=>{
   // A tray with a carafe and two tumblers, as on the picture of the owner.
@@ -179,7 +181,7 @@ export function buildKitchen({kit,m,make,quartz,gear}){
   const n=6,w=(b-a-.004)/n,ribs=[];for(let i=0;i<=n;i++)ribs.push(cube(x0+.02,x0+.33,y,y+.045,a+w*i,a+w*i+.004));ribs.push(cube(x0+.02,x0+.024,y,y+.045,a,b),cube(x0+.33,x0+.334,y,y+.045,a,b));merged(ribs,m.traywood,'Лоток для приборов')
   const list=[],kinds=['fork','spoon','knife','fork','spoon','knife'],shape=Object.fromEntries(['fork','spoon','knife'].map(k=>[k,blade(k)]))
   kinds.forEach((kind,i)=>{const small=i>2?.80:1;for(let k=0;k<6;k++){const g=shape[kind].clone().scale(small,1,small).rotateY((chance(i*7+k)-.5)*.05);list.push(g.translate(x0+.055+.02*chance(k+i*3),y+.003+(k>>1)*.0045,a+w*(i+.5)+.002+((k%2)-.5)*w*.40))}})
-  merged(list,metal,'Приборы')
+  merged(list,inner('Приборы • сталь',0xd6d3cc,.24,.55),'Приборы')
   merged([cube(x0+.35,x0+.46,y+.001,y+.03,a+.02,a+.27),cube(x0+.35,x0+.46,y+.001,y+.025,a+.32,b-.04)],linen,'Салфетки')
  },'Внутренний ящик с приборами'))
  as('kit-drawer-plates',()=>level('kit-drawer-plates',.4600,.140,.44,({a,b,x0,y})=>{
@@ -283,8 +285,8 @@ export function buildKitchen({kit,m,make,quartz,gear}){
    const door=hinge(face,a+edge,()=>front(face,1.6715,over-.0015,a+edge-gap,b,'Шкаф над техникой • фасад'));moves(id,s=>{door.rotation.y=-1.5*s})})
  }
 
- // --- the fridge: Teka RBF 78385 FI behind one front from the plinth to the upper row, hinged on the side of the passage ---
- // The front carries both doors of the fridge, so they open together. Its edge meets the side panel at 45°.
+ // --- the fridge: Teka RBF 78385 FI behind two fronts, hinged on the side of the passage ---
+ // It stands on a base 110 mm high, so that the gap between its own doors lies exactly behind the grip at the worktop. The edges of the fronts meet the side panel at 45°.
  const mitre=o=>bevel(o,(x,y,z)=>x>face+.01&&z>columns[5]-.01?[x,y,z-thick]:[x,y,z])
  // What stands in it: fruit turned on a lathe with its dimple and stem, bottles of glass with a label and a cap, jars.
  const fresh=(name,c,r=.35)=>inner(name,c,r),grocery={tomato:fresh('Помидор',0x8c2416,.22),lemon:fresh('Лимон',0xc79a22,.45),apple:fresh('Яблоко',0x6d7f2c,.28),lime:fresh('Лайм',0x4d6a24,.4),avocado:fresh('Авокадо',0x28301c,.6),stem:fresh('Черешок',0x3a3d1e,.7),rice:fresh('Рис',0xb9ab8c,.9),salad:fresh('Салат',0x4f6430,.8),berry:fresh('Ягоды',0x4a1626,.5),cheese:fresh('Сыр',0xc39a4a,.5),lid:fresh('Крышка контейнера',0x77756f,.5),wine:fresh('Тёмное стекло',0x10160d,.08),milk:fresh('Молоко',0xd8d4c8,.3),juice:fresh('Сок',0xa85a14,.15),label:fresh('Этикетка',0xb8ac94,.8),cap:fresh('Крышка бутылки',0x22211f,.4)},jams=[0x5a1018,0x8a4a12,0x3c4a1c,0x7a5a20,0xb09a70].map((c,i)=>fresh('Банка '+i,c,.12))
@@ -292,9 +294,9 @@ export function buildKitchen({kit,m,make,quartz,gear}){
  const bottle=(kind,x,y,z,k=1)=>{const g={water:glassware}[kind]??grocery[kind],wide=kind==='milk'||kind==='juice',l=wide?[[0,0],[.031,0],[.034,.004],[.034,.130],[.031,.155],[.020,.185],[.019,.214],[.021,.216],[.021,.222],[0,.222]]:[[0,0],[.032,0],[.0345,.004],[.0345,.14],[.029,.165],[.0145,.195],[.0135,.222],[.0160,.224],[.0160,.236],[0,.237]],put=(l,mm,name)=>mesh(lathe(l.map(([r,h])=>[r*(k<1?.95:1),h*k]),40),mm,x,y,z,name);put(l,g,'Бутылка');put([[.0347,.035],[.0349,.0355],[.0349,.108],[.0347,.1085]].map(([r,h])=>[wide?r-.0005:r,h]),grocery.label,'Этикетка');if(kind==='water')put([[0,.006],[.0325,.006],[.0325,.140],[0,.1405]],m.water,'Вода');const t=l.at(-1)[1],r=wide?.0222:.0168;put([[0,t-.012],[r,t-.012],[r,t+.007],[r-.001,t+.008],[0,t+.008]],grocery.cap,'Крышка')}
  const jar=(i,x,y,z,r,h)=>{mesh(lathe([[0,0],[r-.003,0],[r,.004],[r,h-.010],[r-.004,h],[0,h]],32),jams[i%5],x,y,z,'Банка');mesh(lathe([[r+.0002,h*.25],[r+.0004,h*.26],[r+.0004,h*.66],[r+.0002,h*.67]],32),grocery.label,x,y,z,'Этикетка');mesh(lathe([[0,0],[r-.001,0],[r-.001,.012],[r-.003,.014],[0,.014]],32),metal,x,y+h+.0002,z,'Крышка')}
  as('kit-fridge',()=>{
-  const id='kit-fridge',[a,b]=[columns[4],columns[5]],mid=(a+.009+b-thick-.0185)/2,up=.106,x=face+thick+.0005,name='Teka RBF 78385 FI',X=x+.100
-  goods(id,()=>{
-   place('fridge',x,up,mid,name);box(face+.030,wall-.006,2.072,2.090,a+.0095,b-thick-.0190,board,'Глухая полка над холодильником')
+  const id='kit-fridge',[a,b]=[columns[4],columns[5]],mid=(a+.009+b-thick-.0185)/2,up=.2135,x=face+thick+.0005,name='Teka RBF 78385 FI',X=x+.100,state={}
+  const body=inside('Содержимое',()=>{
+   box(face+.040,wall-.010,.1035,up-.0005,a+.0095,b-thick-.0190,board,'Подставка холодильника');place('fridge',x,up,mid,name);box(face+.030,wall-.006,2.176,2.194,a+.0095,b-thick-.0190,board,'Глухая полка над холодильником')
    // Shelves of glass: 1.206, 1.402, 1.598, 1.794; the drawers under them.
    const on=[1.0995,1.2955,1.4915,1.6875].map(y=>y+up+.0003),z0=mid-.205,y0=.806+up+.004
    for(let i=0;i<5;i++)fruit(i%2?'lemon':'tomato',.033+.002*chance(i),X+.06+.072*(i%2),y0,z0+.06+.075*i);fruit('apple',.040,X+.20,y0,z0+.33);fruit('apple',.041,X+.21,y0,z0+.24);for(let i=0;i<4;i++)fruit(i%2?'lime':'avocado',.025+.004*(i%2?0:1),X+.07+.055*(i%2),.962+up+.004,z0+.08+.060*i)
@@ -304,11 +306,16 @@ export function buildKitchen({kit,m,make,quartz,gear}){
    mesh(cup(.08,.07),clay,X+.13,on[1],z0+.11,'Миска');for(let i=0;i<5;i++)fruit('tomato',.019,X+.13+.030*Math.cos(i*1.26),on[1]+.040,z0+.11+.030*Math.sin(i*1.26))
   })
   const door=hinge(face,b-gap,()=>{
-   mitre(front(face,low,over-.0015,a,b,'Холодильник • фасад'))
+   mitre(front(face,ledge+.0015,over-.0015,a,b,'Холодильник • фасад'))
    goods(id,()=>{place('fridgedoor',x,up,mid,name);['milk','juice','water','wine'].forEach((kind,i)=>bottle(kind,x+.098,.8545+up,mid-.13+i*.085))
     for(let i=0;i<4;i++)jar(i+1,x+.095,1.2195+up,mid-.13+i*.070,.026,.078)})
   })
-  moves(id,s=>{door.rotation.y=1.55*s},1.2)
+  body.visible=false
+  const swing=(id,door)=>moves(id,s=>{door.rotation.y=1.55*s;state[id]=s;body.visible=Object.values(state).some(v=>v>0)},1.2)
+  swing(id,door)
+  // The end of the grip at the corner: a piece of the same wood, mitred like the fronts.
+  mitre(front(face,grip+.0015,ledge-.0032,b-.030,b,'Заглушка выемки'))
+  as('kit-freezer',()=>swing('kit-freezer',hinge(face,b-gap,()=>{mitre(front(face,low,grip,a,b,'Морозилка • фасад'));goods('kit-freezer',()=>place('freezerdoor',x,up,mid,name))})))
  })
 
  // --- wall cabinets in the niche: painted, taken by their lower edge ---

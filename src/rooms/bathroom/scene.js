@@ -964,7 +964,7 @@ const inLivingRoom=()=>camera.position.x<-1.15&&camera.position.z<3
 const openHallway=()=>hallwayComing??=(async()=>{
  const [{buildHallway,views},{setup,views:bedViews},room,plan]=await Promise.all([import('./src/rooms/hallway/hallway.js'),import('./src/rooms/bedroom/bedroom.js'),import('./src/rooms/living/living.js'),import('./src/rooms/bathroom/flat.js')])
  const given={texture,parts,changed:()=>{dirty=true;if(whole)cutWalls(planNear)},card:id=>{pointer??=[innerWidth/2,innerHeight/2];if(closed!==id)pinCard(id)}}
- setup({...given,files:files.bedroom});room.setup({...given,files:{...files.living,laptop:files.bedroom.laptop,linen:files.bedroom.linen}})
+ setup({...given,files:files.bedroom});room.setup({...given,faucet,files:{...files.living,laptop:files.bedroom.laptop,linen:files.bedroom.linen}})
  const built=await buildHallway({renderer:R,scene,files:{...files.hall,clothes:files.bedroom.clothes},texture,parts,mechanism,mechanisms,actions,toggle,bathDoor:doorLevers[0].parent,wood:doorNoce,bathroomMirror:mirror})
  allParts.push(...[...parts.keys()].slice(allParts.length));hallViews={...views,...bedViews,...room.views};woods.push(built.oak);originalNames.push(built.oak.name);applyWood(selectedWood,selectedMap)
  built.update(false,lampLevel.value);built.root.updateMatrixWorld(true);await reflected(built.root);await R.compileAsync(built.root,camera,scene);await upload(built.root)
@@ -1476,7 +1476,7 @@ if(files.realism){
     calm(){
      if(systemsPicker.matches(':popover-open'))systemsPicker.hidePopover()
      for(const menu of document.querySelectorAll('.menu:popover-open'))menu.hidePopover()
-     shower(null);for(const id of ['basin','hygienic'])pour(id,false)
+     shower(null);for(const id of ['basin','hygienic',...water['kit-tap']?['kit-tap']:[]])pour(id,false)
      for(const id in mechanisms)if(id!=='shower-mode'&&!id.startsWith('key: '))Object.assign(mechanisms[id],{target:0,closeAt:undefined})
      hideCard();can.style.cursor='';dirty=true
     }

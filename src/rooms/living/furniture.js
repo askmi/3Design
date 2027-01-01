@@ -18,7 +18,7 @@ export async function furnish({kit,files,changed}){
  const {root,mesh,box,as,inside,mechanism,mechanisms,actions,toggle,blocks,materials}=kit
  const make=(name,color,roughness,metalness=0,more={},extra)=>inLiving(Object.assign(new T.MeshStandardMaterial({color,roughness,metalness,...more}),{name}),extra)
  const ahead=(m,k)=>Object.assign(m,{polygonOffset:true,polygonOffsetFactor:-k,polygonOffsetUnits:-k})
- const model=async url=>meshes(await load(url).then(unzip)),[sofaMesh,gear,laptop,quartz,screenMap,creases,porcelain]=await Promise.all([model(files.sofa),model(files.appliances),model(files.laptop),kit.texture(files.stone),kit.texture(files.screen),kit.texture(files.linen),kit.texture(files.porcelain)])
+ const model=async url=>meshes(await load(url).then(unzip)),[sofaMesh,neva,vera,gear,laptop,quartz,screenMap,creases,porcelain]=await Promise.all([model(files.sofa),model(files.chair),model(files.armchair),model(files.appliances),model(files.laptop),kit.texture(files.stone),kit.texture(files.screen),kit.texture(files.linen),kit.texture(files.porcelain)])
  for(const map of [quartz,screenMap,porcelain]){map.colorSpace=T.SRGBColorSpace;map.anisotropy=8}creases.wrapS=creases.wrapT=T.RepeatWrapping;creases.anisotropy=8
  // One part per frame, unseen until everything is ready.
  const unseen=[];let mark=root.children.length
@@ -54,12 +54,12 @@ export async function furnish({kit,files,changed}){
  await pause()
  shelves(shared)
  await pause()
- const {chair,legs}=table(shared)
+ const {chair,legs,armchair}=table({...shared,neva,vera})
  await pause()
 
  // --- the corner between the two windows: free or the desk ---
  const corners={
-  empty:new T.Group(),
+  empty:as('liv-armchair',armchair),
   desk:as('liv-desk',()=>inside('Рабочий стол',()=>{
    const [a,b,c,d]=[-4.985,-4.285,1.62,3.02],l=[],o=mesh(new RoundedBoxGeometry(b-a,.026,d-c,3,.004),wood,(a+b)/2,.737,(c+d)/2,'Столешница рабочего стола');kit.grain(o.geometry,'z',.2,.4,.70)
    for(const u of [a+.05,b-.05])for(const v of [c+.05,d-.05])l.push(new T.CylinderGeometry(.015,.011,.724,20).translate(u,.362,v));l.push(cube(a+.05,b-.05,.700,.724,c+.04,c+.06),cube(a+.05,b-.05,.700,.724,d-.06,d-.04));mesh(merged(l),legs,0,0,0,'Каркас рабочего стола');shade(a+.06,b-.06,c+.06,d-.06,.34,.24)
@@ -68,8 +68,8 @@ export async function furnish({kit,files,changed}){
     const o=inside('MacBook Pro 16',()=>{for(const {name,geometry} of laptop)if(name!=='mac-print')mesh(geometry,skin[name]??skin['mac-dark'],0,0,0,'MacBook Pro 16')});o.position.set(-4.60,.7505,2.32);o.rotation.y=pi/2})
    as('liv-desk-chair',()=>chair(-4.10,2.32,pi/2-.10,'Стул у стола'))
   }))}
- corners.desk.removeFromParent();let shownCorner='empty'
- blocks.push(()=>shownCorner==='desk'?[-5.1,-3.72,1.42,3.4]:[-9,-9,-9,-9])
+ corners.desk.removeFromParent();root.add(corners.empty);let shownCorner='empty'
+ blocks.push(()=>shownCorner==='desk'?[-5.1,-3.72,1.42,3.4]:[-5.1,-3.85,2.15,3.4])
  await pause()
 
  await tvwall(shared)

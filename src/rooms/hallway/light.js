@@ -29,9 +29,9 @@ float bar(vec3 p,vec3 n,vec3 a,vec3 b,bool down){
  if(!down)return max(c*(t1/sqrt(r1)-t0/sqrt(r0))/q+e*(1./sqrt(r0)-1./sqrt(r1)),0.);
  float s=sqrt(q);return max(w.y,0.)*max(c*((t1/r1-t0/r0)/(2.*q)+(atan(t1/s)-atan(t0/s))/(2.*q*s))+e*.5*(1./r0-1./r1),0.);
 }
-const vec3 slatsLow=vec3(2.3893,.8475,-.2112),slatsHigh=vec3(2.54,1.1125,.4672),shoesLow=vec3(2.3893,.0095,-.2112),shoesHigh=vec3(2.54,.3845,.4672);
+const vec3 slatsLow=vec3(2.4193,.8475,-.2112),slatsHigh=vec3(2.57,1.1125,.4672);
 // Things on the shelf of the niche: a soft shadow where they stand.
-float under(vec3 p){vec2 a=(p.xz-vec2(2.451,.03))/vec2(.055,.112),b=(p.xz-vec2(2.455,.315))/.036;return p.y<.8612?(1.-.35*exp(-pow(dot(a,a),2.)*.7))*(1.-.6*exp(-dot(b,b)*.55)):1.;}
+float under(vec3 p){vec2 a=(p.xz-vec2(2.481,.03))/vec2(.055,.112),b=(p.xz-vec2(2.485,.315))/.036;return p.y<.8612?(1.-.35*exp(-pow(dot(a,a),2.)*.7))*(1.-.6*exp(-dot(b,b)*.55)):1.;}
 // The wine section of the wardrobe: two upright strips in its sides, right in front of the boards.
 bool inCellar(vec3 p){return inBox(p,vec3(${f(rack.left-.008)},.01,1.60),vec3(${f(rack.right+.008)},${f(rack.ceiling+.004)},1.914))>0.;}
 const float stripZ=${f((rack.strip[0]+rack.strip[1])/2)};
@@ -71,23 +71,23 @@ vec3 hallGlow(vec3 p,vec3 n){
  if(inBox(p,vec3(-1.04,2.28,1.60),vec3(-.46,2.60,1.914))>0.)return cellarWarm*(.10+.10*max(n.z,0.))*(1.-.6*hallLevel);
  if(inBox(p,slatsLow,slatsHigh)>0.){
   float low=(1.1-p.y)/.24;
-  c+=vec3(1.,.77,.456)*(.30*bar(p,n,vec3(2.408,1.1035,-.198),vec3(2.408,1.1035,.454),true)*under(p))+vec3(1.,.86,.68)*(.15-.06*low)*(n.y<-.5?.8:1.);
+  c+=vec3(1.,.77,.456)*(.30*bar(p,n,vec3(2.438,1.1035,-.198),vec3(2.438,1.1035,.454),true)*under(p))+vec3(1.,.86,.68)*(.15-.06*low)*(n.y<-.5?.8:1.);
  }
- // The niche for shoes on the floor: the same strip, a little more light given back by the walnut.
- if(inBox(p,shoesLow,shoesHigh)>0.)c+=vec3(1.,.77,.456)*(.30*bar(p,n,vec3(2.408,.3755,-.198),vec3(2.408,.3755,.454),true))+vec3(1.,.86,.68)*(.17-.07*(.372-p.y)/.35)*(n.y<-.5?.8:1.);
- if(hallLevel<1.&&inBox(p,vec3(2.415,1.1875,-.6045),vec3(2.54,1.8125,-.2995))>0.){
+ if(hallLevel<1.&&inBox(p,vec3(2.4275,1.1875,-.6045),vec3(2.5525,1.8125,-.2995))>0.){
   // The strip of the switchboard runs behind the frame of its door and burns in the evening only.
-  const float l=-.5995,r=-.3045,d=1.1935,t=1.8065,x=2.4325;
+  const float l=-.5995,r=-.3045,d=1.1935,t=1.8065,x=2.445;
   c+=(1.-hallLevel)*vec3(1.,.67,.29)*(.0075*(bar(p,n,vec3(x,d,l),vec3(x,t,l),false)+bar(p,n,vec3(x,d,r),vec3(x,t,r),false)+bar(p,n,vec3(x,d,l),vec3(x,d,r),false)+bar(p,n,vec3(x,t,l),vec3(x,t,r),false))+.055);
  }
  return c;
 }
 // How much of the hallway a point sees from between the slats, from the niche and from behind the frame of the switchboard.
 float hollow(vec3 p,vec3 n){
- if(p.x<2.3893||p.z<-.2112||p.z>.4672)return 1.;
- float d=p.x-2.389;
+ if(p.x<2.4193||p.z>.4672)return 1.;
+ float d=p.x-2.419;
+ // The niche for shoes has no light of its own: the deeper and the higher, the darker.
+ if(p.y<.3845)return mix(.90,.36,smoothstep(0.,.12,d))*(n.y<-.5?.5:1.)*mix(1.,.70,smoothstep(.10,.37,p.y));
+ if(p.z<-.2112)return 1.;
  if(p.y>.8475&&p.y<1.1125)return mix(.85,.42,smoothstep(0.,.12,d))*(n.y<-.5?.6:1.)*under(p);
- if(p.y<.3845)return mix(.85,.45,smoothstep(0.,.12,d))*(n.y<-.5?.6:1.);
  if(d>.027)return .04;
  return abs(n.x)>.8?mix(1.,.10,smoothstep(.015,.0215,d)):.9*(1.-d/sqrt(d*d+.00017))+.04;
 }
@@ -106,7 +106,7 @@ vec3 hallLight(vec3 p,vec3 n){
  float asleep=behind*step(-1.09,p.x)*mix(smoothstep(2.93,3.0,p.z),smoothstep(2.897,3.9,p.z),lying*step(p.y,1.3));
  // Inside the wardrobes light comes through the front only.
  // The leaves open: what bulges out to their plane is still inside the wardrobe.
- if(inBox(p,vec3(1.325,0.,closetOn>0.?2.898:2.925),vec3(2.42,2.61,3.52))>0.){shut=.62*exp(-1.4*(p.z-2.925))*(.75+.25*max(-n.z,0.));asleep=0.;}
+ if(inBox(p,vec3(1.325,0.,closetOn>0.?2.898:2.925),vec3(2.42,2.61,3.52))>0.){shut=.66*exp(-2.1*(p.z-2.925))*(.62+.38*max(-n.z,0.))*mix(.72,1.,smoothstep(0.,.55,p.y))*mix(1.,.80,smoothstep(1.9,2.5,p.y));asleep=0.;}
  else if(inBox(p,vec3(-1.05,0.,1.5),vec3(.745,2.61,1.915))>0.)shut=.62*exp(-1.6*(1.915-p.z))*(.75+.25*max(n.z,0.));
  if(asleep>=1.)return roomLight(p,n);
  vec3 air=hallLevel*day*(1.1+.5*n.y)+.02;
@@ -125,11 +125,10 @@ vec3 hallLight(vec3 p,vec3 n){
  all+=hallLevel*day*max(dot(n,way),0.)*max(way.z,0.)*.85/(d+.5);
  all+=(1.-hallLevel)*vec3(.030,.025,.021);
  // The niche lights the floor and the wall opposite a little, evening included.
- vec3 to=vec3(2.36,.95,.13)-p;float q=dot(to,to);all+=vec3(1.,.72,.40)*.022*max(dot(n,to/sqrt(q)),0.)/(q+.05);
- to=vec3(2.35,.30,.13)-p;q=dot(to,to);all+=vec3(1.,.72,.40)*.018*max(dot(n,to/sqrt(q)),0.)/(q+.06);
+ vec3 to=vec3(2.39,.95,.13)-p;float q=dot(to,to);all+=vec3(1.,.72,.40)*.022*max(dot(n,to/sqrt(q)),0.)/(q+.05);
  vec3 up=vec3(2.36,1.5,-.45)-p;q=dot(up,up);all+=(1.-hallLevel)*vec3(1.,.60,.20)*.028*max(dot(n,up/sqrt(q)),0.)/(q+.05);
  // The strip behind the edge of the mirror: a warm band on the wall beside it, a little light opposite.
- vec2 band=vec2(2.408,1.478)-p.xz;q=dot(band,band);all+=vec3(1.,.70,.40)*.034*(max(dot(n.xz,band/sqrt(q)),0.)+.10*smoothstep(2.89,2.4,p.z)*step(1.478,p.z)*step(2.40,p.x))/(sqrt(q)+.03)*(p.z>1.94?smoothstep(-1.8,.6,p.x):step(1.05,p.x));
+ vec2 band=vec2(2.418,1.4705)-p.xz;q=dot(band,band);all+=vec3(1.,.70,.40)*.034*(max(dot(n.xz,band/sqrt(q)),0.)+.10*smoothstep(2.89,2.4,p.z)*step(1.478,p.z)*step(2.40,p.x))/(sqrt(q)+.03)*(p.z>1.94?smoothstep(-1.8,.6,p.x):step(1.05,p.x));
  // The wine section lights the passage through its glass door.
  if(p.z>1.941){for(int k=0;k<3;k++){vec3 to=vec3(-.75,.35+.75*float(k),1.92)-p;float q=dot(to,to);all+=cellarWarm*mix(.040,.012,hallLevel)*max(dot(n,to),0.)*max(-to.z,0.)/(q*q+.02);}}
  // Reflected rays look every way, so walls and floors change into each other smoothly.
@@ -155,7 +154,7 @@ const received=`
  float air=hollow(hallPos,n);vec3 own=vec3(1.);
 #ifdef HALL_BOARD
  // Its white is neutral, the devices shade the rail and each other: the picture holds how high the board stands around a point.
- {vec2 at=(vec2(hallPos.z,hallPos.y)-vec2(-.452,1.5))/vec2(.303,.623)+.5;float high=2.419-hallPos.x+.11,near=texture2D(boardShade,at+vec2(0.,.004)).r,wide=texture2D(boardShade,at+vec2(0.,.010)).g;
+ {vec2 at=(vec2(hallPos.z,hallPos.y)-vec2(-.452,1.5))/vec2(.303,.623)+.5;float high=2.4315-hallPos.x+.11,near=texture2D(boardShade,at+vec2(0.,.004)).r,wide=texture2D(boardShade,at+vec2(0.,.010)).g;
  air*=1.-.75*clamp((near*.13-high)/.022,0.,1.);air*=1.-.50*clamp((wide*.13-high)/.05,0.,1.);own=vec3(1.12,1.20,1.30);
  // The devices stand in front, the back of the box lies in their shade.
  air*=mix(.50,1.,smoothstep(.012,.062,high));}

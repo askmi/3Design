@@ -6,14 +6,13 @@ import {inHall} from '../hallway/light.js'
 export const track={x:[-4.303,-2.303],z:[-.49,2.21]}
 // The kitchen: planes of the fronts, the niche and its strip. The shelf unit and the stone wall with their strips.
 export const kitchen={wall:-1.053,face:-1.653,upper:-1.403,niche:[-.80,1.313],top:1,strip:[-1.095,1.5165]}
-// high: where the shelves end, over them stands the black block with the air conditioner.
-export const shelving={x:[-5.01,-3.773],z:[-1.704,-1.40],mid:-4.3915,high:2.217}
-// The strips round the windows. cove: the middle of the slot in the ceiling, along the glass wall from z[0] to z[1] and on along the short window to end.
-// frame: the planes the thin profiles sit on, their foot over the floor, the upright ones at the ends of the glass.
-export const cove={x:-4.95,z:[-1.385,3.20],end:-3.655,wide:.032}
-export const frame={x:-5.01,z:3.27,foot:.024,start:-1.377,end:-3.635}
+// low: the top of the ledge the shelves stand on. high: where the shelves end, over them stands the black block with the air conditioner.
+export const shelving={x:[-5.01,-3.773],z:[-1.704,-1.40],mid:-4.3915,low:.73,high:2.217}
+// The curtain niche in the ceiling along both windows: from the glass at x and at z[1] it is wide into the room and deep upwards, it ends at the
+// wall of the shelves (z[0]) and at the pier by the stone wall (end). The tape hides on its wall towards the room.
+export const cove={x:-5.04,wide:.16,deep:.13,z:[-1.40,3.297],end:-3.62}
 export const stone={x:[-3.597,-2.032],face:2.737,niche:[.43,.70],back:2.880}
-const f=v=>v.toFixed(4),k=kitchen,s=shelving,t=stone,o=cove,w=frame
+const f=v=>v.toFixed(4),k=kitchen,s=shelving,t=stone,o=cove,nx=o.x+o.wide,nz=o.z[1]-o.wide
 const fragment=`
 const vec3 warmStrip=vec3(1.,.70,.40),nicheStrip=vec3(1.,.81,.60);
 vec3 side(vec3 a,vec3 b){float c=clamp(dot(a,b),-.9999,.9999);return cross(a,b)*acos(c)/sqrt(1.-c*c);}
@@ -29,19 +28,17 @@ bool inStoneNiche(vec3 p){return p.z>${f(t.face+.002)}&&p.x>${f(t.x[0]+.064)}&&p
 // The strips round the windows burn in the evening only. On the ceiling and on the floor beside them their light lies as a soft band.
 float gap(vec2 p,vec2 a,vec2 b){vec2 u=b-a;return length(p-a-u*clamp(dot(p-a,u)/dot(u,u),0.,1.));}
 float livRound(vec3 p,vec3 n){
- float c=0.;
- if(n.y<-.5&&p.y>2.585){
-  float d=min(gap(p.xz,vec2(${f(o.x)},${f(o.z[0])}),vec2(${f(o.x)},${f(o.z[1])})),gap(p.xz,vec2(${f(o.x)},${f(o.z[1])}),vec2(${f(o.end)},${f(o.z[1])})));
-  return .66*exp(-d*10.)+.34*exp(-d*2.1);
- }
+ vec2 c0=vec2(${f(nx-.005)},${f(o.z[0])}),c1=vec2(${f(nx-.005)},${f(nz+.005)}),c2=vec2(${f(o.end)},${f(nz+.005)});
+ float d=min(gap(p.xz,c0,c1),gap(p.xz,c1,c2));
+ // Inside the niche: bright by the hidden tape, fading towards the glass; the wall that carries the tape gets little.
+ if(p.y>2.6005)return (d<.012&&abs(n.y)<.5?.25:1.)*.95*exp(-length(vec2(d,p.y-2.617))*10.);
+ // On the ceiling beside it only a soft glow without a stripe.
+ if(n.y<-.5&&p.y>2.585)return .13*exp(-d*7.)+.10*exp(-d*2.1);
  // Far from both windows the strips give nothing that is seen.
  float close=max(1.-smoothstep(-2.9,-2.0,p.x),smoothstep(1.3,2.3,p.z));if(close<=0.)return 0.;
- c+=.080*(bar(p,n,vec3(${f(o.x)},2.598,${f(o.z[0])}),vec3(${f(o.x)},2.598,${f(o.z[1])}),true)+bar(p,n,vec3(${f(o.x)},2.598,${f(o.z[1])}),vec3(${f(o.end)},2.598,${f(o.z[1])}),true));
- if(n.y>.5&&p.y<.02){
-  float d=min(gap(p.xz,vec2(${f(w.x)},${f(w.start)}),vec2(${f(w.x)},${f(w.z)})),gap(p.xz,vec2(${f(w.x)},${f(w.z)}),vec2(${f(w.end)},${f(w.z)})));
-  c+=.36*exp(-d*8.)+.13*exp(-d*2.2);
- }else c+=.022*(bar(p,n,vec3(${f(w.x)},${f(w.foot)},${f(w.start)}),vec3(${f(w.x)},${f(w.foot)},${f(w.z)}),false)+bar(p,n,vec3(${f(w.x)},${f(w.foot)},${f(w.z)}),vec3(${f(w.end)},${f(w.foot)},${f(w.z)}),false));
- c+=.016*(bar(p,n,vec3(${f(w.x+.004)},.06,${f(w.start)}),vec3(${f(w.x+.004)},2.53,${f(w.start)}),false)+bar(p,n,vec3(${f(w.x+.006)},.06,${f(w.z-.006)}),vec3(${f(w.x+.006)},2.53,${f(w.z-.006)}),false)+bar(p,n,vec3(${f(w.end)},.06,${f(w.z-.004)}),vec3(${f(w.end)},2.53,${f(w.z-.004)}),false));
+ float c=.055*(bar(p,n,vec3(${f(o.x+.09)},2.598,${f(o.z[0])}),vec3(${f(o.x+.09)},2.598,${f(nz+.07)}),true)+bar(p,n,vec3(${f(o.x+.09)},2.598,${f(nz+.07)}),vec3(${f(o.end)},2.598,${f(nz+.07)}),true));
+ // The top of the window frames under the niche.
+ if(p.x<${f(o.x+.05)}||p.z>${f(o.z[1]-.05)})c+=.30*smoothstep(2.42,2.6,p.y);
  return min(c,1.3)*close;
 }
 // Hidden strips burn day and evening: a warm accent by day, the whole light of the room in the evening.
@@ -50,7 +47,7 @@ vec3 livStrips(vec3 p,vec3 n){
  if(inShelves(p)){
   // Upright strips in the back corners of both sections, one more under the top. The glass boards let the light through.
   float left=step(p.x,${f(s.mid)}),a=mix(${f(s.mid+.016)},${f(s.x[0]+.016)},left),b=mix(${f(s.x[1]-.030)},${f(s.mid-.016)},left);
-  c=.115*(bar(p,n,vec3(a,.10,-1.688),vec3(a,${f(s.high-.04)},-1.688),false)+bar(p,n,vec3(b,.10,-1.688),vec3(b,${f(s.high-.04)},-1.688),false))+.06*bar(p,n,vec3(a,${f(s.high-.037)},-1.66),vec3(b,${f(s.high-.037)},-1.66),true)+.055;
+  c=.115*(bar(p,n,vec3(a,${f(s.low+.016)},-1.688),vec3(a,${f(s.high-.04)},-1.688),false)+bar(p,n,vec3(b,${f(s.low+.016)},-1.688),vec3(b,${f(s.high-.04)},-1.688),false))+.06*bar(p,n,vec3(a,${f(s.high-.037)},-1.66),vec3(b,${f(s.high-.037)},-1.66),true)+.055;
   return mix(vec3(1.,.66,.30),warmStrip,hallLevel)*min(c,1.9)*(2.75-1.95*hallLevel);
  }
  if(inStoneNiche(p))return warmStrip*(.165*bar(p,n,vec3(${f(t.x[0]+.075)},${f(t.niche[1]-.004)},${f(t.face+.040)}),vec3(${f(t.x[1]-.075)},${f(t.niche[1]-.004)},${f(t.face+.040)}),true)+.018)*(.16+1.45*exp(-(${f(t.niche[1])}-p.y)*13.))*(1.15+.25*hallLevel);
@@ -68,7 +65,7 @@ vec3 livStrips(vec3 p,vec3 n){
  // On the floor in front of the niche of the stone wall.
  {vec3 to=vec3(clamp(p.x,${f(t.x[0]+.1)},${f(t.x[1]-.1)}),.56,${f(t.face)})-p;float q=dot(to,to);if(p.z<${f(t.face)})c+=.020*max(dot(n,to)/sqrt(q),0.)*max(to.z,0.)/sqrt(q)/(q+.12);}
  // The lit shelves shine over the sofa, the air conditioner over them gets little.
- {vec3 to=vec3(clamp(p.x,-4.95,-3.85),clamp(p.y,.8,2.05),-1.42)-p;float q=dot(to,to);c+=.085*(1.+2.4*(1.-hallLevel))*(p.y>${f(s.high-.002)}&&p.z<-1.2?.16:1.)*max(dot(n,to)/sqrt(q)*.8+.2,0.)*max(-to.z,0.)/sqrt(q)/(q+.35);}
+ {vec3 to=vec3(clamp(p.x,-4.95,-3.85),clamp(p.y,.82,2.05),-1.42)-p;float q=dot(to,to);c+=.085*(1.+2.4*(1.-hallLevel))*(p.y>${f(s.high-.002)}&&p.z<-1.2?.16:1.)*max(dot(n,to)/sqrt(q)*.8+.2,0.)*max(-to.z,0.)/sqrt(q)/(q+.35);}
  // The niche of the kitchen lights the room in front of it.
  if(p.x<${f(k.face)}){vec3 to=vec3(-1.45,1.25,clamp(p.z,-.6,1.15))-p;float q=dot(to,to);k+=.050*max(dot(n,to)/sqrt(q)*.8+.2,0.)*max(to.x,0.)/sqrt(q)/(q+.40);}
  float soft=(.0125+.010*exp(-length((p-vec3(-1.6,1.2,.3))*vec3(1.,1.,.6))*.8)+.012*exp(-length((p-vec3(-4.3,1.4,-1.3))*vec3(.8,.8,1.))*.9)+.009*exp(-length((p-vec3(-2.8,1.6,2.7))*vec3(.7,.7,1.))*.9))*(1.+.2*n.y)*(1.-.45*hallLevel);
@@ -92,6 +89,8 @@ float livShade(vec3 p,vec3 n){
   a*=1.-(n.z>.5?0.:.30)*exp(-(p.z-(${f(k.niche[0]+.012)}))*9.)-(n.z<-.5?0.:.30)*exp(-(${f(k.niche[1]-.012)}-p.z)*9.);
   if(n.y<-.5)a*=.62;
  }
+ // By day the curtain niche lies in its own shade.
+ if(p.y>2.6005)a*=.72;
  // The sofa darkens the wall softly around its back and its seat.
  if(p.z<-1.36&&n.z>.5&&p.x<-1.7)a*=1.-.40*exp(-7.*min(length(max(vec2(p.x+2.70,p.y-.72),0.)),length(max(vec2(p.x+2.30,p.y-.43),0.))));
  return a;
@@ -128,14 +127,8 @@ vec3 livFace(vec3 q,vec3 r,int axis,float t,float rough){
  if(n.x>.5){glass=within(hit.y,.06,2.53,blur)*within(hit.z,-1.39,3.25,blur);for(int i=1;i<4;i++)glass*=1.-within(hit.z,-1.4+4.697*float(i)*.25-.03,-1.4+4.697*float(i)*.25+.03,blur)*min(1.,.03/blur+.3);way=vec3(r.z,r.y,-r.x);}
  if(n.z<-.5)glass=max(within(hit.x,-4.98,-3.63,blur)*within(hit.y,.06,2.53,blur),within(hit.x,-1.93,-1.28,blur)*within(hit.y,.12,2.2,blur));
  if(glass>0.){float e=way.y/max(way.z,.05);vec3 view=mix(vec3(.34,.37,.36),mix(vec3(1.9,2.,2.1),vec3(1.05,1.45,2.05),smoothstep(0.,.7,e)),smoothstep(-.03-rough,.05+rough,e));c=mix(c,mix(vec3(.010,.013,.022),view,hallLevel),glass);}
- // The strips round the windows, seen by smooth things: in the ceiling, at the ends of the glass and along its foot.
- if(hallLevel<1.){
-  float wide=.012+blur,on=0.;
-  if(n.y<-.5)on=max(exp(-pow((hit.x-(${f(o.x)}))/wide,2.))*within(hit.z,${f(o.z[0])},${f(o.z[1])},wide),exp(-pow((hit.z-${f(o.z[1])})/wide,2.))*within(hit.x,${f(o.x)},${f(o.end)},wide));
-  else if(n.x>.5)on=max(max(exp(-pow((hit.z-(${f(w.start)}))/wide,2.)),exp(-pow((hit.z-${f(w.z)})/wide,2.)))*within(hit.y,.06,2.53,blur),exp(-pow((hit.y-${f(w.foot)})/wide,2.))*within(hit.z,${f(w.start)},${f(w.z)},blur));
-  else if(n.z<-.5&&hit.x<${f(w.end+.05)})on=max(exp(-pow((hit.x-(${f(w.end)}))/wide,2.))*within(hit.y,.06,2.53,blur),exp(-pow((hit.y-${f(w.foot)})/wide,2.)));
-  c+=(1.-hallLevel)*vec3(1.,.77,.47)*on*min(.022/wide,1.4);
- }
+ // The glow of the curtain niche, seen by smooth things.
+ if(hallLevel<1.&&n.y<-.5){float wide=.05+blur,on=max(exp(-pow((hit.x-(${f(o.x+.08)}))/wide,2.))*within(hit.z,${f(o.z[0])},${f(o.z[1])},wide),exp(-pow((hit.z-${f(nz+.08)})/wide,2.))*within(hit.x,${f(o.x)},${f(o.end)},wide));c+=(1.-hallLevel)*vec3(1.,.77,.47)*on*min(.02/wide,.4);}
  // The lit sections of the track, seen by smooth things.
  if(n.y<-.5){float w=.012+blur,a=min(abs(hit.x-(${f(track.x[0])})),abs(hit.x-(${f(track.x[1])}))),b=min(abs(hit.z-(${f(track.z[0])})),abs(hit.z-(${f(track.z[1])})));float on=max(exp(-a*a/(w*w))*within(hit.z,${f(track.z[0])},${f(track.z[1])},w),exp(-b*b/(w*w))*within(hit.x,${f(track.x[0])},${f(track.x[1])},w));c+=hallLevel*vec3(1.,.95,.86)*on*min(.05/w,3.);}
  return c;
