@@ -51,7 +51,7 @@ const fragment=[['#include <normal_fragment_maps>',`{
  diffuseColor.rgb*=t*(.70+.38*s.a);
  // Where the two seat modules meet (x -3.866) there is a narrow dark gap with a soft shadow, the piping inside it included.
  float joint=abs(hallPos.x+3.866),low=step(hallPos.y,.47)*step(hallPos.z,-.385);
- diffuseColor.rgb*=1.-low*(.72*exp(-pow(joint/.008,2.))+.34*exp(-pow(joint/.034,2.)));
+ diffuseColor.rgb*=1.-low*(.34*exp(-pow(joint/.008,2.))+.16*exp(-pow(joint/.034,2.)));
  vec2 ea=a.rg*2.-1.,eb=b.rg*2.-1.,ec=c.rg*2.-1.;
  vec3 bump=(vec3(0.,ea.y,ea.x)*w.x+vec3(eb.x,0.,eb.y)*w.y+vec3(ec.x,ec.y,0.)*w.z)*.48;
  bump+=(vec3(sofaNoise(lie*380.),sofaNoise(lie*380.+19.),sofaNoise(lie*380.+43.))-.5)*.08;
@@ -66,7 +66,10 @@ export function sofa({mesh,as,blocks,make,shade,sofa}){
  const skin={sofa:[woven('Ткань дивана',0x959798),'Диван'],welt:[woven('Кант дивана',0x808284),'Кант дивана'],pillow:[woven('Ткань подушек',0x999b9c),'Подушка'],legs:[make('Опоры дивана',0x161616,.42,.55),'Опоры дивана']}
  // --- the sofa along the wall, the chaise at the window ---
  as('liv-sofa',()=>{
-  for(const {name,geometry} of sofa){const [material,label]=skin[name];mesh(geometry,material,0,0,0,label)}
+  for(const {name,geometry} of sofa){const [material,label]=skin[name]
+   // Where the modules touch, the baked shade falls to nothing: a real gap between two pieces of pale cloth is a deep grey, not black.
+   if(name==='sofa'){const {position,color}=geometry.attributes;for(let i=0;i<color.count;i++)if(Math.abs(position.getX(i)+3.866)<.06&&position.getZ(i)>-.75){const a=color.getX(i),b=a+.26*Math.max(1-a/.55,0)**2;color.setXYZ(i,b,b,b)}}
+   mesh(geometry,material,0,0,0,label)}
   // The plinth stands 16 mm off the floor: almost black right under it, a soft halo around. The chaise comes out to z -.09, the other half to -.39.
   for(const [x0,x1,z1] of [[-4.98,-3.87,-.12],[-3.87,-2.32,-.41]]){shade(x0+.08,x1-.08,-1.34,z1-.08,.07,.62);shade(x0+.05,x1-.05,-1.36,z1-.05,.24,.40)}
  })

@@ -95,14 +95,14 @@ export function shelves({mesh,box,as,inside,mechanism,actions,toggle,make,pure,e
  // It is set into the niche and stands 100 mm out of the front of the shelves. The air leaves through some 23 800 holes, the flap stays shut.
  const W=.820,H=.299,D=.215,x=c-.0005,y0=high+.003,front=z1+.100,rear=front-D,gap=.0035
  const rings=[...roll(0,.012,false,5,.85),...roll(H,.034,true,8)]
- const shell=make('Кондиционер • чёрный матовый',0x1d1d20,.55,0,{vertexColors:true},{key:'mattegrain',head:suede.head,fragment:[['#include <normal_fragment_maps>','{float fine=clamp(1.-length(fwidth(hallPos))/.0016,0.,1.),g=knot(hallPos*1300.);diffuseColor.rgb*=1.+.14*(g-.5)*fine;}']]})
+ const shell=make('Кондиционер • чёрный матовый',0x232326,.80,0,{vertexColors:true},{key:'mattegrain',head:suede.head,fragment:[['#include <normal_fragment_maps>','{float fine=clamp(1.-length(fwidth(hallPos))/.0016,0.,1.),g=knot(hallPos*1300.);diffuseColor.rgb*=1.+.14*(g-.5)*fine;}']]})
  // The perforated field: holes 1.6 mm, staggered, 2.72 mm apart. One tile holds two holes, its mipmaps give an even matt tone from afar.
  const PW=.772,PH=.194,step=.00272,TW=64,TH=111
  const tile=(draw,color)=>{const t=picture(TW,TH,draw);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(PW/step,PH/(step*Math.sqrt(3)));t.anisotropy=16;if(!color)t.colorSpace=T.NoColorSpace;return t}
  const spots=[[TW/2,TH/2],[0,0],[TW,0],[0,TH],[TW,TH]],r=TW*.30
- const holes=tile(g=>{g.fillStyle='#fff';g.fillRect(0,0,TW,TH);g.fillStyle='#262626';for(const [u,v] of spots){g.beginPath();g.arc(u,v,r,0,2*pi);g.fill()}},true)
+ const holes=tile(g=>{g.fillStyle='#fff';g.fillRect(0,0,TW,TH);g.fillStyle='#141414';for(const [u,v] of spots){g.beginPath();g.arc(u,v,r,0,2*pi);g.fill()}},true)
  const dents=tile(g=>{const d=g.createImageData(TW,TH);for(let v=0;v<TH;v++)for(let u=0;u<TW;u++){let nx=0,ny=0;for(const [a2,b2] of spots){const dx=u-a2,dy=v-b2,l=Math.hypot(dx,dy),k=(l-r)/5;if(Math.abs(k)<1&&l>0){const s=.6*(1-k*k);nx=-dx/l*s;ny=dy/l*s}}const i=(v*TW+u)*4;d.data[i]=127.5+127*nx;d.data[i+1]=127.5+127*ny;d.data[i+2]=127.5+127*Math.sqrt(1-nx*nx-ny*ny);d.data[i+3]=255}g.putImageData(d,0,0)},false)
- const panel=make('Кондиционер • перфорация',0x28282c,.5,.15,{map:holes,normalMap:dents})
+ const panel=make('Кондиционер • перфорация',0x46464b,.9,0,{map:holes,normalMap:dents})
  const over={transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}
  const word=(text,w,font)=>picture(w,96,g=>{g.fillStyle='#b9bcc0';g.font=font;g.textAlign='center';g.textBaseline='middle';g.fillText(text,w/2,50)})
  as('liv-ac',()=>{
@@ -113,7 +113,7 @@ export function shelves({mesh,box,as,inside,mechanism,actions,toggle,make,pure,e
    const lines=[.009,.053].map(y=>tinted(new T.BoxGeometry(W-.075,.0011,.0008).translate(0,y,D+.0002),.25))
    for(let i=0;i<6;i++)lines.push(tinted(new T.BoxGeometry(W-.09,.0016,.006).translate(0,H+.0004,.035+i*.022),.7))
    mesh(mergeGeometries(lines),shell,0,0,0,'Стыки кондиционера')
-   mesh(new T.PlaneGeometry(.112,.042).translate(W/2-.098,.031,D+.0024),make('Кондиционер • дисплей',0x040405,.16,.1),0,0,0,'Дисплей кондиционера')
+   mesh(new T.PlaneGeometry(.112,.042).translate(W/2-.098,.031,D+.0024),make('Кондиционер • дисплей',0x0a0a0b,.55,0),0,0,0,'Дисплей кондиционера')
    mesh(new T.PlaneGeometry(.075,.012).translate(-W/2+.075,.238,D+.0028),make('Логотип Samsung',0xffffff,.35,.3,{map:word('SAMSUNG',600,'700 84px "Helvetica Neue",Arial'),...over}),0,0,0,'Логотип Samsung')
    mesh(new T.PlaneGeometry(.068,.012).translate(W/2-.072,.238,D+.0028),make('Логотип WindFree',0xffffff,.35,.3,{map:word('WindFree™',544,'300 84px "Helvetica Neue",Arial'),...over}),0,0,0,'Логотип WindFree')
   });o.position.set(x,y0,rear)

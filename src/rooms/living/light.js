@@ -10,8 +10,8 @@ export const kitchen={wall:-1.053,face:-1.653,upper:-1.403,niche:[-.80,1.313],to
 export const shelving={x:[-5.01,-3.773],z:[-1.704,-1.40],mid:-4.3915,low:.73,high:2.217}
 // The curtain niche in the ceiling along both windows: from the glass at x and at z[1] it is wide into the room and deep upwards, it ends at the
 // wall of the shelves (z[0]) and at the pier by the stone wall (end). The tape hides on its wall towards the room.
-export const cove={x:-5.04,wide:.16,deep:.13,z:[-1.40,3.297],end:-3.62}
-export const stone={x:[-3.597,-2.032],face:2.737,niche:[.43,.70],back:2.880}
+export const cove={x:-5.04,wide:.16,deep:.13,z:[-1.40,3.297],end:-3.633}
+export const stone={x:[-3.633,-2.032],face:2.737,niche:[.43,.70],back:2.880}
 const f=v=>v.toFixed(4),k=kitchen,s=shelving,t=stone,o=cove,nx=o.x+o.wide,nz=o.z[1]-o.wide
 const fragment=`
 const vec3 warmStrip=vec3(1.,.70,.40),nicheStrip=vec3(1.,.81,.60);
@@ -65,7 +65,7 @@ vec3 livStrips(vec3 p,vec3 n){
  // On the floor in front of the niche of the stone wall.
  {vec3 to=vec3(clamp(p.x,${f(t.x[0]+.1)},${f(t.x[1]-.1)}),.56,${f(t.face)})-p;float q=dot(to,to);if(p.z<${f(t.face)})c+=.020*max(dot(n,to)/sqrt(q),0.)*max(to.z,0.)/sqrt(q)/(q+.12);}
  // The lit shelves shine over the sofa, the air conditioner over them gets little.
- {vec3 to=vec3(clamp(p.x,-4.95,-3.85),clamp(p.y,.82,2.05),-1.42)-p;float q=dot(to,to);c+=.085*(1.+2.4*(1.-hallLevel))*(p.y>${f(s.high-.002)}&&p.z<-1.2?.16:1.)*max(dot(n,to)/sqrt(q)*.8+.2,0.)*max(-to.z,0.)/sqrt(q)/(q+.35);}
+ {vec3 to=vec3(clamp(p.x,-4.95,-3.85),clamp(p.y,.82,2.05),-1.42)-p;float q=dot(to,to);c+=.085*(1.+2.4*(1.-hallLevel))*(n.y<-.5&&p.y>2.59?mix(1.,.16,smoothstep(-1.,-1.4,p.z)*smoothstep(${f(s.x[1]+.35)},${f(s.x[1]-.15)},p.x)):p.y>${f(s.high-.002)}&&p.z<-1.2&&p.x<${f(s.x[1]+.004)}?.16:1.)*max(dot(n,to)/sqrt(q)*.8+.2,0.)*max(-to.z,0.)/sqrt(q)/(q+.35);}
  // The niche of the kitchen lights the room in front of it.
  if(p.x<${f(k.face)}){vec3 to=vec3(-1.45,1.25,clamp(p.z,-.6,1.15))-p;float q=dot(to,to);k+=.050*max(dot(n,to)/sqrt(q)*.8+.2,0.)*max(to.x,0.)/sqrt(q)/(q+.40);}
  float soft=(.0125+.010*exp(-length((p-vec3(-1.6,1.2,.3))*vec3(1.,1.,.6))*.8)+.012*exp(-length((p-vec3(-4.3,1.4,-1.3))*vec3(.8,.8,1.))*.9)+.009*exp(-length((p-vec3(-2.8,1.6,2.7))*vec3(.7,.7,1.))*.9))*(1.+.2*n.y)*(1.-.45*hallLevel);

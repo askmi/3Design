@@ -6,7 +6,7 @@ import {load,unzip} from '../../retry.js'
 import {stone} from './light.js'
 const pi=Math.PI,top=2.6
 // The atlas of scripts/blender/tvwall.py: 16 ribs, each 1.35 m long and shaped every 15 mm. Metres here, millimetres there.
-const VARIANTS=16,ROWS=90,STEP=.015,PITCH_MM=25.997,DEPTH=.0125,CORNER=.013,WALL=2.897
+const VARIANTS=16,ROWS=90,STEP=.015,PITCH_MM=25.997,DEPTH=.0125,CORNER=.013,WALL=2.897,GLASS=3.2645
 // The reveal of the niche: how far it starts from the ends of the wall and how deep the edges of the stone turn in.
 const INSET=.068,TURN=.030
 
@@ -21,8 +21,8 @@ export async function tvwall({mesh,box,as,mechanism,actions,toggle,make,pure,sea
  }
  colour.colorSpace=T.SRGBColorSpace
 
- // The plan of the stone as one line: from the wall along the right end, round the corner, across the front, round and back to the wall.
- const front=face-.007,end=WALL-front-CORNER,arc=pi/2*CORNER,across=p1-p0-2*CORNER,length=2*(end+arc)+across
+ // The plan of the stone as one line: from the wall along the right end, round the corner, across the front, round and along the left end up to the frame of the window.
+ const front=face-.007,end=WALL-front-CORNER,arc=pi/2*CORNER,across=p1-p0-2*CORNER,length=2*(end+arc)+across+GLASS-WALL
  const plan=s=>{
   if(s<end)return [p1,WALL-s,1,0]
   if(s<end+arc){const a=(s-end)/CORNER;return [p1-CORNER+CORNER*Math.cos(a),front+CORNER-CORNER*Math.sin(a),Math.cos(a),-Math.sin(a)]}
@@ -32,7 +32,7 @@ export async function tvwall({mesh,box,as,mechanism,actions,toggle,make,pure,sea
  }
  // A rib stands exactly on each corner, 60 pitches lie between them; the niche begins in the middle of a groove.
  const pitch=(across+arc)/60,first=end+arc/2,from=end+arc+INSET-CORNER,to=end+arc+across-INSET+CORNER
- const ribs=[];for(let k=-7;k<=67;k++){const s=first+k*pitch;if(s+pitch/2>0&&s-pitch/2<length)ribs.push({k,s,v:(k*7+112+Math.floor(chance(k*3.7)*3))%VARIANTS,off:Math.floor(chance(k*11.3+5)*ROWS),niche:s>from&&s<to})}
+ const ribs=[];for(let k=-7;k<=84;k++){const s=first+k*pitch;if(s+pitch/2>0&&s-pitch/2<length)ribs.push({k,s,v:(k*7+112+Math.floor(chance(k*3.7)*3))%VARIANTS,off:Math.floor(chance(k*11.3+5)*ROWS),niche:s>from&&s<to})}
  const rows=[.002,n0,n1,top-.002];for(let y=STEP*(phone?2:1);y<top-.006;y+=STEP*(phone?2:1))rows.push(y);rows.sort((a,b)=>a-b)
  // One row of a rib: millimetres from its left side and depth, [groove, edge, inner, inner, edge, groove].
  const profile=(rib,y)=>{
@@ -46,7 +46,7 @@ export async function tvwall({mesh,box,as,mechanism,actions,toggle,make,pure,sea
  const shadow=(x,y)=>{const a=Math.max(Math.abs(x-cx)-wide/2+.006,0),b=y<mid?Math.max(mid-high/2-y,0)*.45:Math.max(y-mid-high/2+.004,0)*1.6;return 1-.52*Math.exp(-Math.hypot(a,b)/.016)}
  const build=(position,uv,color,index)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(position,3));if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));if(color)g.setAttribute('color',new T.Float32BufferAttribute(color,3));g.setIndex(index);g.computeVertexNormals();return g}
  const ribbed=()=>{
-  const position=[],uv=[],color=[],index=[]
+  const position=[],uv=[],color=[],index=[],at=[]
   for(const rib of ribs){
    const spans=rib.niche?[rows.filter(y=>y<=n0),rows.filter(y=>y>=n1)]:[rows]
    // Tiles of six ribs and 600 mm: the stone of each has its own tone, a corner tile turns round the corner whole.
@@ -55,11 +55,11 @@ export async function tvwall({mesh,box,as,mechanism,actions,toggle,make,pure,sea
     for(const y of span){
      const tile=Math.floor((y+slide)/.6),tone=1+(chance(column*13.1+tile*7.7)-.5)*.26,warm=(chance(column*3.9+tile*17.3)-.5)*.05
      profile(rib,y).forEach(({mm,h,s},c)=>{
-      const q=point(s,h,y);position.push(...q);uv.push((rib.v+mm/PITCH_MM)/VARIANTS,(y/STEP+rib.off)/ROWS)
+      const q=point(s,h,y);at.push(s);position.push(...q);uv.push((rib.v+mm/PITCH_MM)/VARIANTS,(y/STEP+rib.off)/ROWS)
       let ao=c===0||c===5?.30:1-.34*T.MathUtils.smoothstep(-h,.0006,.0052);if(q[2]<face+.02)ao*=shadow(q[0],y);ao*=tone
       color.push(ao*(1+warm),ao,ao*(1-warm))
      })}
-    for(let j=0;j<span.length-1;j++)for(let c=0;c<5;c++){const a=start+j*6+c;index.push(a,a+1,a+7,a,a+7,a+6)}
+    for(let j=0;j<span.length-1;j++)for(let c=0;c<5;c++){const a=start+j*6+c;/* cut off at the end of the wall */if(at[a]===at[a+1]&&at[a+6]===at[a+7])continue;index.push(a,a+1,a+7,a,a+7,a+6)}
    }
   }
   return build(position,uv,color,index)
@@ -104,7 +104,7 @@ export async function tvwall({mesh,box,as,mechanism,actions,toggle,make,pure,sea
   box(a+.006,b-.006,n1-.004,n1-.0005,inner+.004,inner+.016,tape,'Лента ниши ТВ')
   // The strip under the ceiling runs round both corners with the stone.
   box(p0-.017,p1+.017,top-.004,top-.0005,face-.024,face-.014,tape,'Лента ТВ-стены')
-  box(p0-.017,p0-.007,top-.004,top-.0005,face-.014,WALL-.008,tape,'Лента ТВ-стены');box(p1+.007,p1+.017,top-.004,top-.0005,face-.014,WALL-.008,tape,'Лента ТВ-стены')
+  box(p0-.017,p0-.007,top-.004,top-.0005,face-.014,GLASS-.170,tape,'Лента ТВ-стены');box(p1+.007,p1+.017,top-.004,top-.0005,face-.014,WALL-.008,tape,'Лента ТВ-стены')
   // Between the stone and the frame of the balcony door the painted reveal is covered by a dark panel, 56 mm stay free beside the handle.
   box(p1+.0002,p1+.008,0,2.283,WALL-.016,WALL+.031,make('Панель у балконной двери',0x1a1918,.45,.1),'Панель у балконной двери',.0015)
  })

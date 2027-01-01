@@ -23,7 +23,7 @@ export function buildLiving(given){
  const edge=inLiving(Object.assign(new T.MeshStandardMaterial({color:0x4b3a2d,roughness:.36,metalness:.8}),{name:'Бронза стеллажа'}))
  const from=root.children.length
  // The floor goes on from the hallway plank by plank, only the light on it changes.
- as('hall-floor',()=>{const before=root.children.length;floor(L,kitchen,S,back);floor(L,pier-.003,back,glass);floor(L,side,deep,S);for(const o of root.children.slice(before))if(o.material===materials.maple)o.material=own.maple})
+ as('hall-floor',()=>{const before=root.children.length;floor(L,kitchen,S,back);floor(L,pier+.015,back,glass);floor(L,side,deep,S);for(const o of root.children.slice(before))if(o.material===materials.maple)o.material=own.maple})
  as('liv-ceiling',()=>{
   // A curtain niche 160 mm wide and 130 mm deep runs in the ceiling along the glass wall and on along the short window, sharp edged, in the paint of the ceiling.
   const {x:g0,wide,deep:rise,end}=cove,n=g0+wide,g1=cove.z[1],m=g1-wide,up=top+rise,ceil=(x0,x1,z0,z1)=>[x0,x1,top,top+.05,z0,z1]
@@ -41,7 +41,8 @@ export function buildLiving(given){
   box(kitchen-.0002,kitchen+.02,0,top,S,1.45,own.paint,'Стена кухни')
   // The wall of the sofa ends at the niche of the shelves, 1267 × 304 mm.
   box(side,kitchen,0,top,S-.02,S,own.paint,'Стена дивана');box(side,side+.02,0,top,deep,S-.02,own.paint,'Щека ниши');box(L,side+.02,0,top,deep-.02,deep,own.paint,'Задняя стена ниши')
-  box(-3.62,pier,0,top,back,glass,own.paint,'Торец простенка')
+  // The end of the pier by the window is dressed in the stone of the wall, see tvwall.js.
+  box(pier+.0165,pier+.045,0,top,back+.004,glass,own.paint,'Торец простенка')
  })
  as('liv-window',()=>{
   windows('z',L,S-.0,glass,4,own.frame);windows('x',glass,L,-3.62,1,own.frame)
