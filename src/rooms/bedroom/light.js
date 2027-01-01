@@ -36,6 +36,13 @@ vec3 bedStrips(vec3 p,vec3 n){
   else if(p.z>6.0375)c+=.030*step(.5,-n.z)*hid*bar(p,n,vec3(2.392,.96,6.024),vec3(2.392,2.595,6.024),false);
   else c+=.030*hid*(bar(p,n,vec3(2.330,.96,4.212),vec3(2.330,2.595,4.212),false)+bar(p,n,vec3(2.330,.96,6.028),vec3(2.330,2.595,6.028),false));
  }
+ // Over the panel, under the ceiling: the same gap as beside it, between the cabinets.
+ if(p.x>.6&&p.y>1.15&&p.y<2.5985+.01){
+  float hid=(p.x>2.36?.25:1.)*smoothstep(.6,2.0,p.x),far=max(2.069-p.x,0.);
+  if(n.y<-.5)c+=.032*hid*within(p.z,4.206,6.034,.004+.55*far)*bar(p,n,vec3(2.392,2.584,4.212),vec3(2.392,2.584,6.028),false)*(1.+1.2*smoothstep(1.9,2.36,p.x));
+  else if(p.z>4.2025&&p.z<6.0375)c+=.030*hid*bar(p,n,vec3(2.330,2.584,4.212),vec3(2.330,2.584,6.028),false);
+  else if(n.x>-.5)c+=.020*hid*step(.5,abs(n.z))*bar(p,n,vec3(2.392,2.584,4.216),vec3(2.392,2.584,6.024),false);
+ }
  // Under the cabinets, over the shelves.
  if(p.x>1.7&&p.y<1.152&&p.y>.42){
   float s=bar(p,n,vec3(2.345,1.142,3.64),vec3(2.345,1.142,4.18),true)*within(p.z,3.60,4.216,.004)+bar(p,n,vec3(2.345,1.142,6.06),vec3(2.345,1.142,6.67),true)*within(p.z,6.024,p.x>2.41&&p.z>6.5?6.86:9.,p.z>6.5?.16:.004);

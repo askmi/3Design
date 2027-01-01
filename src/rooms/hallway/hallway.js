@@ -1,21 +1,24 @@
 // The hallway behind the bathroom door, in the same coordinates: x from the bathroom into the hallway, y up, z to the bedroom. Sizes: docs/rooms/entryway-hallway.md.
 // It loads after the first frame of the bathroom. The switchboard comes from panel.js.
 import * as T from 'three'
+import {buildShoes} from './shoe.js'
+import {buildKit,buildWardrobe,lift as liftSizes} from './wardrobe.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
+import {buildSight} from './sight.js'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import * as board from './panel.js'
 import {buildWine} from './wine.js'
-import {loadClothes} from './clothes.js'
 import {buildBedroom} from '../bedroom/bedroom.js'
+import {buildLiving} from '../living/living.js'
 import {toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {asGlass,inHall,lamps,level,onBoard,open as openLight,sky} from './light.js'
+import {asGlass,closet as closetLight,inHall,lamps,level,onBoard,open as openLight,sky} from './light.js'
 const pi=Math.PI,V=T.Vector3
 // Planes of the finish. The bathroom door stands 20 mm out of its wall, so the finish of that wall is as thick.
 const west=2.419,east=1.0755,front=-.687,back=2.897,top=2.6,wardrobe=1.94,bend=.33,kitchen=-1.053,doorTop=2.283
 // The floors meet under the middle of a closed leaf: with the stone of the bathroom at joint1, with the balcony at sash.
 const joint1=1.0458,sash=2.948
-const entry=[1.301,2.289],bath=[.097,.803],slats=[-.217,.473],glass=[.473,1.473],panel=[-.6035,-.3005,1.1885,1.8115],niche=[.86,1.10],bedroom=[-.743,.057],balcony=[-2.032,-1.182],closet=1.319
+const entry=[1.301,2.289],bath=[.097,.803],slats=[-.217,.473],glass=[.473,1.473],panel=[-.6035,-.3005,1.1885,1.8115],niche=[.86,1.10],shoes=[.022,.372],bedroom=[-.743,.057],balcony=[-2.032,-1.182],closet=1.319
 
 export async function buildHallway({renderer,scene,files,texture,parts,mechanism,mechanisms,actions,toggle,bathDoor,wood,bathroomMirror}){
  const [loomMap,mapleMap,viewMap]=await Promise.all([files.loom,files.maple,files.view].map(texture))
@@ -24,7 +27,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  const root=new T.Group();root.name='Коридор';scene.add(root)
  let g=root,part='hall-wall'
  // Moving leaves one can bump into: {o: hinge, at: its place, to: the way from it to the far edge when closed}.
- let dress,dressing,supplies=[]
+ let stocking,supplies=[]
  const asFile=[],leaves={},open=id=>()=>toggle(id)
  const material=(name,color,roughness,metalness=0,more={})=>inHall(Object.assign(new T.MeshStandardMaterial({color,roughness,metalness,...more}),{name}),null,/^(Чёрн|Алюм|Тёмное стекло)/.test(name))
  // Even noise for the skin of paint and enamel, a tile is 400 mm wide.
@@ -43,6 +46,8 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  const outside=new T.MeshBasicMaterial({map:viewMap,name:'Вид из окна',toneMapped:false}),pane=inHall(new T.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.07,roughness:.05,name:'Стекло',depthWrite:false}))
  enamel.onBeforeCompile=(dress=>s=>{dress(s);s.fragmentShader='#define HALL_POCKET\n'+s.fragmentShader})(enamel.onBeforeCompile);enamel.customProgramCacheKey=()=>'hall enamel'
  const oak=Object.assign(inHall(new T.MeshStandardMaterial({map:wood.map,bumpMap:wood.map,bumpScale:.0012,roughness:.6,vertexColors:true}),[.80,.76,.69]),{name:'Дерево коридора',userData:{hall:true}})
+ // Clothes and shoes of scripts/blender/wardrobe.py, they come when somebody goes into the hallway.
+ const kit=buildKit({material})
  // --- small tools ---
  const mesh=(geometry,m,x=0,y=0,z=0,name)=>{const o=new T.Mesh(geometry,m);o.position.set(x,y,z);if(name)o.name=name;g.add(o);parts.set(o,part);return o}
  // From corner to corner.
@@ -144,9 +149,9 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  const plain=geometry=>{geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3).fill(1),3));return geometry}
 
  // --- floor and ceiling ---
- as('hall-floor',()=>{floor(joint1,west,front,back);floor(kitchen,joint1,1.59,back);floor(-5.04,kitchen,-1.4,back);floor(...bedroom,back,3.0);floor(...balcony,back,sash)})
+ as('hall-floor',()=>{floor(joint1,west,front,back);floor(kitchen,joint1,1.59,back);floor(...bedroom,back,3.0);floor(...balcony,back,sash)})
  as('hall-ceiling',()=>{
-  box(east-.03,west,top,top+.05,front,1.9,ceiling);box(kitchen,west,top,top+.05,1.9,back,ceiling);box(kitchen,east-.03,top,top+.05,1.59,1.9,ceiling);box(-5.04,kitchen,top,top+.05,-1.4,back,ceiling)
+  box(east-.03,west,top,top+.05,front,1.9,ceiling);box(kitchen,west,top,top+.05,1.9,back,ceiling);box(kitchen,east-.03,top,top+.05,1.59,1.9,ceiling)
   for(const [x,z] of lamps)as('hall-light',()=>{
    const ring=mesh(new T.RingGeometry(.036,.046,40).rotateX(pi/2),ceiling,x,top-.003,z);ring.name='Кольцо светильника'
    mesh(new T.CylinderGeometry(.0465,.0465,.004,40,1,true),ceiling,x,top-.002,z);mesh(new T.CylinderGeometry(.036,.036,.001,40),lens,x,top-.0015,z,'Светильник')
@@ -170,9 +175,10 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  const mirrors=[]
  // A mirror shows the live scene. Inside the picture of another mirror it is a plain tone: two mirrors face each other.
  let nested=0
- const guard=o=>{const draw=o.onBeforeRender;o.onBeforeRender=function(...all){
+ const sight=buildSight(root,mechanisms)
+ const guard=(o,all=false)=>{const draw=o.onBeforeRender;o.onBeforeRender=function(...given){
   const plainTone=this.material.uniforms.plainTone;if(plainTone)plainTone.value=nested
-  if(nested)return;nested=1;try{draw.apply(this,all)}finally{nested=0;if(plainTone)plainTone.value=0}}}
+  if(nested)return;nested=1;try{sight.mirrored(this,()=>draw.apply(this,given),all)}finally{nested=0;if(plainTone)plainTone.value=0}}}
  function mirror(w,h,x,y,z,turn,{tint,add,far,size,name}){
   const o=new Reflector(new T.PlaneGeometry(w,h),{textureWidth:size,textureHeight:size,clipBias:.001,multisample:4})
   o.material.uniforms.plainTone={value:0}
@@ -291,33 +297,35 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   geometry.setAttribute('color',new T.BufferAttribute(color,3));return geometry
  }
  as('hall-slats',()=>{
-  const [a,b]=slats,rim=.006,face=west-.030,cloth=west-.008,count=16,pitch=.043,first=(a+b)/2-pitch*(count-1)/2,[c,e]=niche,wall=.012,gap=.003,foot=.010
+  const [a,b]=slats,rim=.006,face=west-.030,cloth=west-.008,count=16,pitch=.043,first=(a+b)/2-pitch*(count-1)/2,wall=.012,gap=.003,foot=.010
   for(const [z0,z1] of [[a,a+rim],[b-rim,b]])box(face-.001,west+.002,foot,top,z0,z1,metal,'Боковой профиль')
   box(west-.004,west+.002,0,foot,a,b,seam,'Теневой зазор')
-  for(const [y0,y1] of [[foot,c-wall],[e+wall,top]])box(cloth,west+.002,y0,y1,a+rim,b-rim,felt,'Войлок')
+  for(const [y0,y1] of [[shoes[1]+wall,niche[0]-wall],[niche[1]+wall,top]])box(cloth,west+.002,y0,y1,a+rim,b-rim,felt,'Войлок')
   const at=i=>first+pitch*i,random=i=>Math.abs(Math.sin(i*12.9898+4.1)*43758.5453)%1,turn=new T.Matrix4().makeBasis(new V(0,0,1),new V(-1,0,0),new V(0,-1,0))
   const section=new T.Shape([[-.015,0],[.015,0],[.015,.0205],[.0135,.022],[-.0135,.022],[-.015,.0205]].map(q=>new T.Vector2(...q))),list=[],hooks=[[1,1.72],[7,1.72],[13,1.72],[4,1.50],[10,1.50]]
   const cut=new T.Shape([[-.015,0],[.015,0],[.015,.0205],[.0135,.022],[.0108,.022],[.0108,.017],[-.0108,.017],[-.0108,.022],[-.0135,.022],[-.015,.0205]].map(q=>new T.Vector2(...q)))
-  for(let i=0;i<count;i++)for(const [y0,y1] of [[foot,c-wall-gap],[e+wall+gap,top]])
+  for(let i=0;i<count;i++)for(const [y0,y1] of [[shoes[1]+wall+gap,niche[0]-wall-gap],[niche[1]+wall+gap,top]])
   {
    // A slat with a hook has a pocket 5 mm deep for it.
    const hook=hooks.find(([k,y])=>k===i&&y>y0&&y<y1),cuts=hook?[[y0,hook[1]-.0275,section],[hook[1]-.0275,hook[1]+.0275,cut],[hook[1]+.0275,y1,section]]:[[y0,y1,section]]
    for(const [from,to,shape] of cuts)list.push(grain(new T.ExtrudeGeometry(shape,{depth:to-from,bevelEnabled:false}).applyMatrix4(turn).translate(cloth,to,at(i)),'y',random(i)*3.1,random(i+40)*2.3,.88+.22*random(i+80)))
   }
   mesh(mergeGeometries(list),oak,0,0,0,'Рейки')
-  // Four boards mitred at the corners, the channel of the light runs through the upper one.
-  const z0=a+rim,z1=b-rim,y0=c-wall,y1=e+wall,deep=face+.120,slot=[face+.012,face+.026],wood=[]
+  // Two boxes, one at the height of a hand and one on the floor for shoes. Four boards mitred at the corners, the channel of the light runs through the upper one.
+  const z0=a+rim,z1=b-rim,deep=face+.120,slot=[face+.012,face+.026],wood=[],[l,r]=[z0+wall,z1-wall],channel=new T.MeshBasicMaterial({color:0x070707,name:'Чёрный профиль ниши'}) // its ends go into the mitred sides
   const board=(corners,x0,x1,along,k)=>{
    const edge=.0003,geometry=new T.ExtrudeGeometry(new T.Shape(corners.map(q=>new T.Vector2(...q))),{depth:x1-x0-2*edge,bevelSize:edge,bevelOffset:-edge,bevelThickness:edge,bevelSegments:1})
    wood.push(grain(geometry.rotateY(-pi/2).translate(x1-edge,0,0),along,random(k)*2.7,random(k+9)*1.9,.96+.1*random(k+5)))
   }
-  const upper=[[z0+wall,e],[z1-wall,e],[z1,y1],[z0,y1]],end=deep+wall
+  for(const [c,e] of [niche,shoes]){
+  const y0=c-wall,y1=e+wall,upper=[[z0+wall,e],[z1-wall,e],[z1,y1],[z0,y1]],end=deep+wall
   board([[z0,y0],[z1,y0],[z1-wall,c],[z0+wall,c]],face,end,'z',3);board([[z0,y0],[z0+wall,c],[z0+wall,e],[z0,y1]],face,end,'y',5);board([[z1,y0],[z1,y1],[z1-wall,e],[z1-wall,c]],face,end,'y',7)
   board(upper,face,slot[0],'z',11);board(upper,slot[1],end,'z',11)
   wood.push(grain(new T.BoxGeometry(.01,e-c,z1-z0-2*wall).toNonIndexed().translate(deep+.005,(c+e)/2,(z0+z1)/2),'y',1.3,.4,.98))
-  mesh(mergeGeometries(wood),oak,0,0,0,'Короб ниши')
-  const [l,r]=[z0+wall,z1-wall],channel=new T.MeshBasicMaterial({color:0x070707,name:'Чёрный профиль ниши'}) // its ends go into the mitred sides
   box(slot[0],slot[0]+.001,e,y1,l-.010,r+.010,channel);box(slot[1]-.001,slot[1],e,y1,l-.010,r+.010,channel);box(slot[0]+.001,slot[1]-.001,e+.004,y1-.004,l-.006,r+.006,tape,'Рассеиватель ниши');box(slot[0]+.001,slot[1]-.001,y1-.004,y1,l-.010,r+.010,channel)
+  }
+  mesh(mergeGeometries(wood),oak,0,0,0,'Короб ниши')
+  as('hall-shoes',()=>buildShoes({kit,mesh,box,inside,metal,c:shoes[0],face,deep,l,r}))
   as('hall-hooks',()=>{
    // Sugatsune NF-45D-BL by the drawing of the maker: an arm 53 × 20 mm turns down by 45° on a body 45 × 19 mm. Here the body sits 5 mm deep in the slat, the arm stands 4 mm out of it.
    hooks.forEach(([i,y],k)=>{
@@ -336,7 +344,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
    actions['hall-hooks']=o=>toggle(o.userData.open??'hall-hook-1')
   })
   as('hall-niche-decor',()=>{
-   const x=face+.062
+   const x=face+.062,c=niche[0]
    // A low tray with a rim, the keys lie in it.
    const plate=(w,h,k)=>{const q=new T.Shape(),u=w/2,t=h/2;q.moveTo(-u+k,-t);q.lineTo(u-k,-t);q.absarc(u-k,-t+k,k,-pi/2,0);q.lineTo(u,t-k);q.absarc(u-k,t-k,k,0,pi/2);q.lineTo(-u+k,t);q.absarc(-u+k,t-k,k,pi/2,pi);q.lineTo(-u,-t+k);q.absarc(-u+k,-t+k,k,pi,1.5*pi);return q}
    const lay=(shape,depth,y,m,name,more={})=>mesh(new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:10,...more}).rotateX(-pi/2),m,x,y,.03,name)
@@ -369,26 +377,30 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   box(closet-.018,closet,0,top,back+.0365,deep,board1);box(closet,west,0,top,deep,deep+.01,board1);box(west-.012,west,0,top,back+.0235,deep,board1)
   const goods=inside('Внутри шкафа у спальни',()=>{
    const a=closet+.002,b=west-.014,z0=back+.05,z1=deep
-   shelf(a,b,2.47,z0,z1);shelf(a,b,2.10,z0,z1);shelf(a,b,.76,z0,z1);shelf(a,b,.20,z0,z1);box(a,b,.012,.19,z0+.01,z0+.03,board1,'Цоколь')
-   for(const y of [.41,.585]){box(a+.004,b-.004,y+.002,y+.170,z0+.004,z0+.022,board1,'Ящик',.001);box(a+.02,b-.02,y+.005,y+.13,z0+.03,z1-.05,board1)}
-   const rail=mesh(new T.CylinderGeometry(.0125,.0125,b-a,20).rotateZ(pi/2),steel,(a+b)/2,1.955,3.2);rail.name='Штанга'
-   // The clothes of the bedroom hang here too, they come from its file when somebody goes into the hallway.
-   const rack=inside('Одежда на штанге',()=>{})
-   dress=shapes=>{
-    const outer=g,before=part;g=rack;part='hall-bedroom-wardrobe'
-    ;[['jacket',0xcbb99f,2.10],['shirt',0xe6e2da,2.01],['dress',0x6d5a4c,1.92],['shirt',0xb9a58c,1.83],['jacket',0x4b4640,1.73],['shirt',0xd9d2c6,1.62]].forEach(([kind,color,x],i)=>{
-     const turn=pi/2-.20+.10*Math.sin(i*2.4),o=mesh(shapes[kind],material('Ткань одежды '+i,color,.95,0,{vertexColors:true}),x,1.943,3.225,'Одежда коридора');o.rotation.y=turn;o.scale.set(kind==='dress'?1:.79,kind==='dress'?.72:1,1)
-     mesh(new T.TorusGeometry(.0165,.0017,6,18,4.1).rotateZ(-.5),steel,x,1.955,3.225).rotation.y=turn;mesh(new T.CylinderGeometry(.0017,.0017,.085,6),steel,x,1.897,3.225);mesh(new T.CapsuleGeometry(.0085,.09,4,8).rotateZ(pi/2),hanger,x,1.843,3.225).rotation.y=turn
-    });g=outer;part=before;root.updateMatrixWorld(true)
+   buildWardrobe({kit,mesh,box,inside,shelf,material,mechanism,materials:{board1,steel,metal,seam,cloth},a,b,z0,z1})
+   // A warm strip let into the front edge of each side, the diffuser looks inwards.
+   for(const [wall,inward] of [[a,1],[b,-1]]){
+    const band=(from,to,y0,y1,w,m,name)=>box(...[wall+inward*from,wall+inward*to].sort((p,q)=>p-q),y0,y1,2.955-w,2.955+w,m,name)
+    band(-.004,.0028,.06,2.39,.008,metal,'Профиль ленты шкафа');band(.0028,.0042,.07,2.38,.0045,tape,'Лента шкафа')
    }
-   box(1.70,2.04,2.109,2.30,2.99,3.32,cloth[1],'Коробка',.004);box(1.69,2.05,2.27,2.315,2.98,3.33,cloth[3],'Крышка коробки',.003)
-   stack(1.80,.769,3.14,.36,.28,[1,2]);stack(1.80,.209,3.14,.36,.28,[1,3])
   });goods.visible=false
   const dark=box(closet+.007,west-.013,.009,top-.008,back+.0242,back+.0262,seam,'Темнота за створками'),strip=inside('Тёмный шов',()=>{box(mid-.0014,mid+.0014,gripTop+.001,top-.004,back+.003,back+.012,seam);box(mid-.0014,mid+.0014,.011,gripTop+.001,back+.0175,back+.0212,seam)})
   box(closet+.0001,closet+.0029,0,top,back+.0025,back+.022,seam);box(west-.0029,west+.012,0,top,back+.0012,back+.022,seam);box(west+.0015,west+.012,.001,top-.002,back+.0225,back+.06,seam)
   const one=hinge(west-.003,back,()=>{facade(mid+gap,west-.003,.010,top-.003,z,-1,-1,.035,'Шкаф у спальни • левая створка')}),two=hinge(closet+.003,back,()=>{facade(closet+.003,mid-gap,.010,top-.003,z,-1,1,.035,'Шкаф у спальни • правая створка')})
   for(const o of [one,two])o.traverse(o=>{o.userData.open='hall-bedroom-wardrobe'})
-  mechanism('hall-bedroom-wardrobe',t=>{one.rotation.y=-1.5*t;two.rotation.y=1.5*t;goods.visible=t>0;dark.visible=strip.visible=!t},1.1)
+  // The leaves stand at a right angle, the arms of the lift pass between them. While its rail is out they cannot close: the lift goes up first.
+  let shut=false
+  const swing=t=>{const out=mechanisms['hall-bedroom-lift'].t>0,open=out?1:t;one.rotation.y=-pi/2*open;two.rotation.y=pi/2*open;goods.visible=open>0;dark.visible=strip.visible=!open;closetLight.value=open}
+  mechanism('hall-bedroom-wardrobe',swing,1.1)
+  const raise=mechanisms['hall-bedroom-lift'],pose=raise.apply,door=mechanisms['hall-bedroom-wardrobe']
+  raise.apply=(eased,target)=>{pose(eased,target);const t=door.t;swing(t*t*(3-2*t));if(!eased&&!raise.target&&shut){shut=false;door.target=0}}
+  actions['hall-bedroom-wardrobe']=o=>{
+   // A click on the rail or on what hangs from it moves the lift, everything else moves the leaves.
+   if(o?.userData.open==='hall-bedroom-lift'&&door.target){shut=false;return toggle('hall-bedroom-lift')}
+   if(door.target&&(raise.target||raise.t>0)){shut=true;raise.target=0;return}
+   shut=false;toggle('hall-bedroom-wardrobe')
+  }
+  actions['hall-bedroom-lift']=()=>actions['hall-bedroom-wardrobe']({userData:{open:'hall-bedroom-lift'}})
   leaves['hall-bedroom-wardrobe']={o:one,at:[west,back],to:[-.55,0]};leaves.closet2={o:two,at:[closet,back],to:[.55,0]}
  })
  as('hall-bedroom-door',()=>{
@@ -479,16 +491,15 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
 
  // --- the rooms beside the hallway ---
  // Windows: a dark frame from the floor to the ceiling. side: the axis they run along, at: their plane.
- const windows=(side,at,from,to,n)=>{for(let i=0;i<=n;i++){const u=from+(to-from)*i/n;side==='z'?box(at-.03,at+.03,0,top,u-.03,u+.03,frame):box(u-.03,u+.03,0,top,at-.03,at+.03,frame)}
-   for(const [y0,y1] of [[0,.06],[top-.07,top]])side==='z'?box(at-.03,at+.03,y0,y1,from,to,frame):box(from,to,y0,y1,at-.03,at+.03,frame)}
- as('hall-rooms',()=>{
-  const L=-5.04,S=-1.4
-  box(kitchen-.0002,kitchen+.02,0,top,S,1.45,paint);box(L,kitchen,0,top,S-.02,S,paint);box(-3.62,-3.597,0,top,back-.0,back+.4,paint)
-  windows('z',L,S,back+.4,4);windows('x',back+.4,L,-3.62,1);box(L,-3.597,top,top+.05,back,back+.4,ceiling);floor(L,-3.6,back,back+.4)
-  backdrop(-19,2,pi/2,.45)
- })
+ const windows=(side,at,from,to,n,m=frame)=>{for(let i=0;i<=n;i++){const u=from+(to-from)*i/n;side==='z'?box(at-.03,at+.03,0,top,u-.03,u+.03,m):box(u-.03,u+.03,0,top,at-.03,at+.03,m)}
+   for(const [y0,y1] of [[0,.06],[top-.07,top]])side==='z'?box(at-.03,at+.03,y0,y1,from,to,m):box(from,to,y0,y1,at-.03,at+.03,m)}
+ const finishes={loom,maple,paint,enamel,ceiling,oak,black,metal,seam,frame,board1,cloth,white,darkGlass,steel,lens,tape,outside,pane}
+ const pzOut=liftSizes.pivot[1]-liftSizes.arm
  const asleep=buildBedroom({T,root,mesh,box,as,inside,hinge,floor,windows,backdrop,grain,plain,material,inHall,mechanism,mechanisms,leaves,actions,toggle,guard,west,top,doorTop,back,door:bedroom,
-  materials:{loom,maple,paint,enamel,ceiling,oak,black,metal,seam,frame,board1,cloth,white,darkGlass,steel,lens,tape,outside,pane}})
+  materials:finishes})
+ const living=buildLiving({T,root,mesh,box,as,inside,hinge,floor,windows,backdrop,grain,plain,material,mechanism,mechanisms,leaves,actions,toggle,guard,top,back,kitchen,materials:finishes})
+ // Nobody walks through the clothes of the lowered rail.
+ living.blocks.push(()=>mechanisms['hall-bedroom-lift'].t>.15?[closet,west,pzOut-.30,back]:[9,9,9,9])
 
  // --- the hall side of the bathroom door ---
  const skin=new T.Mesh(new T.BoxGeometry(.690,2.262,.003),oak);skin.position.set(.35,1.139,-.0013);plain(skin.geometry);skin.name='Дверь ванной • сторона коридора';skin.visible=false;bathDoor.add(skin);parts.set(skin,'door')
@@ -510,18 +521,21 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
    }
   })
  }
- if(bathroomMirror)guard(bathroomMirror)
- Object.assign(actions,{'hall-entry-door':open('hall-entry-door'),'hall-entry-lock':open('hall-entry-door'),'hall-bedroom-door':open('hall-bedroom-door'),'hall-balcony-door':open('hall-balcony-door'),'hall-wardrobe':o=>toggle(o.userData.open??'hall-wardrobe'),'hall-bedroom-wardrobe':open('hall-bedroom-wardrobe')})
+ if(bathroomMirror)guard(bathroomMirror,true)
+ Object.assign(actions,{'hall-entry-door':open('hall-entry-door'),'hall-entry-lock':open('hall-entry-door'),'hall-bedroom-door':open('hall-bedroom-door'),'hall-balcony-door':open('hall-balcony-door'),'hall-wardrobe':o=>toggle(o.userData.open??'hall-wardrobe'),})
 
  // --- where one can walk: open areas [x0, x1, z0, z1] for the eye, doorways count when their door is open ---
  const isOpen=id=>mechanisms[id]?.t>.85,free=[
-  [1.20,2.25,-.54,2.77],[-1.4,2.25,2.07,2.77],[-4.85,-1.18,-1.25,2.77],
+  [1.20,2.25,-.54,2.77],[-1.4,2.25,2.07,2.77],...living.walk,
   [.68,1.32,.24,.66,'door'],[-.60,-.09,2.6,3.32,'hall-bedroom-door'],...asleep.walk,[-1.90,-1.32,2.6,3.45,'hall-balcony-door'],[-2.42,-1.42,3.42,7.5],[-1.50,-.55,3.84,4.16,'bed-balcony-door']
  ]
  leaves.door={o:bathDoor,at:[1.073,.10],to:[.70,0],bath:true}
  const stands=({x,z},[a,b,c,e])=>x>=a&&x<=b&&z>=c&&z<=e,inRoom=p=>inBathroom(p)&&p.x<=.79||free.some(area=>!area[4]&&stands(p,area))
  // A door that closes on someone in the doorway lets them out, but from a room a closed door lets nobody in.
- const within=(x,z,here)=>free.some(area=>stands({x,z},area)&&(!area[4]||isOpen(area[4])||stands(here,area)&&!inRoom(here)))
+ // Furniture: [x0, x1, z0, z1]. Who already stands closer than allowed, say in a view over the sofa or after a table was unfolded, may walk away from it, never further in.
+ const inside1=(x,z)=>living.blocks.reduce((most,block)=>{const [a,b,c,e]=typeof block==='function'?block():block;return Math.max(most,Math.min(x-a,b-x,z-c,e-z))},0)
+ const within=(x,z,here)=>{const now=inside1(x,z);return (!now||now<=inside1(here.x,here.z))&&onFloor(x,z,here)}
+ const onFloor=(x,z,here)=>free.some(area=>stands({x,z},area)&&(!area[4]||isOpen(area[4])||stands(here,area)&&!inRoom(here)))
  // A view may stand closer to a wall than one can walk: from there every step that does not lead further out is open.
  const gap=(x,z)=>Math.min(...free.filter(area=>!area[4]).map(([a,b,c,e])=>Math.hypot(Math.max(a-x,0,x-b),Math.max(c-z,0,z-e))))
  // Distance to the nearest open leaf.
@@ -537,7 +551,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
  }
  const inBathroom=p=>p.x<.93&&p.x>-.95&&p.z<1.5&&p.z>-1.5
  return {
-  root,oak,mirrors,inBathroom,
+  root,oak,mirrors,inBathroom,sight,blocks:living.blocks,
   // Moves the eye; false — the step belongs to the bathroom.
   walk(p,dx,dz){
    const bathroom=inBathroom(p)&&p.x<=.79,out=!bathroom&&!within(p.x,p.z,p)&&gap(p.x,p.z)
@@ -554,7 +568,7 @@ export async function buildHallway({renderer,scene,files,texture,parts,mechanism
   // light: what a flat without a ceiling gets on top.
   update(on,lamp,light=0){
    openLight.value=light
-   if(on&&files.clothes)dressing??=loadClothes(files.clothes).then(dress).catch(error=>{dressing=undefined;throw error}).catch(console.error)
+   if(on&&files.wardrobe)stocking??=kit.load(files.wardrobe).catch(error=>{stocking=undefined;throw error}).catch(console.error)
    root.visible=skin.visible=on;level.value=lamp;lens.color.setRGB(.05+.9*lamp,.05+.87*lamp,.05+.8*lamp)
    // Through the smoked glass the lit board is seen better in the evening than by day.
    smoked.opacity=.52+.09*lamp

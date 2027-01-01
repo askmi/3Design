@@ -6,8 +6,8 @@ import {closetOpen} from '../bedroom/light.js'
 export const sight=2.2
 const full=2.6,low=.10,under=-.10,slab=.004
 // The middle of a room and of the whole flat: where the first frame looks.
-export const centres={hall:[.95,1.9],bedroom:[.85,5.3],flat:[-1.25,3.0]}
-export const limits=[-5,2.5,-1.7,7.8]
+export const centres={hall:[.95,1.9],bedroom:[.85,5.3],living:[-3.05,.85],flat:[-1.25,3.0]}
+export const limits=[-5,2.5,-1.8,7.8]
 // top: footprints of the cut, up to the faces of the finish. body: what closes the wall from outside. over: the wall above a door, from this height.
 // holds: everything of the rooms that stands in this area belongs to the wall and goes with it. bath: the side of the bathroom.
 // clad: the black front on it. cut: is the wall in the way? x and z: where the camera is, room: the room one looks at.
@@ -19,11 +19,12 @@ const walls=[
  {bath:'E',top:[[.913,1.0755,-.912,.097],[.913,1.0755,.803,1.606]],body:[[.945,1.045,-.912,.090],[.945,1.045,.810,1.60]],over:[[.913,1.0755,.097,.803,2.30]],holds:[[.93,1.085,-.69,1.615]],cut:(x,z,room)=>x<0||room!=='hall'},
  {bath:'W',top:[[-1.053,-.913,-1.42,1.45]],body:[[-1.03,-.945,-1.42,1.45]],holds:[[-1.08,-1.02,-1.45,1.455]],cut:()=>true},
  {bath:'N',top:[[-1.053,1.0755,1.45,1.606]],body:[[-1.04,1.05,1.48,1.59]],holds:[[-1.08,1.085,1.44,1.95]],bend:true,cut:(x,z)=>z<0},
- {top:[[-5.1,-1.053,-1.5,-1.40]],body:[[-5.1,-1.053,-1.5,-1.425]],holds:[[-5.1,-1.03,-1.5,-1.35]],cut:(x,z)=>z<0},
- {top:[[-5.10,-4.98,-1.5,3.36]],holds:[[-5.2,-4.95,-1.5,3.36]],cut:x=>x<0},
+ // The wall of the sofa with the niche of the shelves at the window: the shelves go with it.
+ {top:[[-3.673,-1.053,-1.5,-1.40],[-3.773,-3.673,-1.80,-1.40],[-4.98,-3.773,-1.80,-1.704]],body:[[-3.68,-1.053,-1.5,-1.425],[-3.75,-3.68,-1.79,-1.425],[-4.98,-3.75,-1.79,-1.725]],holds:[[-5.1,-1.03,-1.85,-1.35]],cut:(x,z)=>z<0},
+ {top:[[-5.10,-4.98,-1.80,3.36]],holds:[[-5.2,-4.95,-1.85,3.36]],cut:x=>x<0},
  {top:[[-5.10,-3.59,3.24,3.36]],holds:[[-5.08,-3.58,3.2,3.36]],cut:(x,z)=>z>0},
  // The wall by the balcony, then the one between the hallway and the bedroom. The double wardrobe next to it never goes, see below.
- {top:[[-3.63,-2.032,2.897,3.2],[-1.182,-.996,2.897,3.2]],body:[[-3.6,-2.05,2.93,3.19],[-1.165,-1.0,2.93,3.19]],over:[[-2.032,-1.182,2.897,3.2,2.295]],holds:[[-3.64,-.99,2.85,3.35]],clad:[[-3.62,-2.032,3.2,3.222]],cut:(x,z)=>z>0},
+ {top:[[-3.63,-2.032,2.897,3.2],[-1.182,-.996,2.897,3.2]],body:[[-3.6,-2.05,2.93,3.19],[-1.165,-1.0,2.93,3.19]],over:[[-2.032,-1.182,2.897,3.2,2.295]],holds:[[-3.64,-.99,2.66,3.35]],clad:[[-3.62,-2.032,3.2,3.222]],cut:(x,z)=>z>0},
  {top:[[-.996,-.735,2.897,3.0125],[.049,.24,2.897,3.0125]],body:[[-.99,-.75,2.93,2.999],[.065,.20,2.93,2.999]],over:[[-.743,.057,2.897,3.0125,2.284]],
   holds:[[-1.01,.245,2.85,3.62]],cut:(x,z,room)=>room==='bedroom'?z<0:z>0},
  {top:[[-1.182,-.823,3.2,3.575],[-1.182,-.823,4.416,6.419],[-1.182,-.996,6.419,7.76],[-.996,-.823,3.0125,3.2]],body:[[-1.182,-1.01,3.2,3.575],[-1.182,-1.01,4.416,7.76]],over:[[-1.182,-.823,3.575,4.416,2.30]],holds:[[-1.25,-.76,2.95,7.79]],clad:[[-1.207,-1.182,3.222,3.575],[-1.207,-1.182,4.416,7.78]],cut:x=>x<0},
@@ -92,12 +93,12 @@ export function buildFlat({root,parts,outside,cap,shadow}){
   return own
  }
  // Wardrobes are seen inside: goods show whatever the doors do, the dark sheets behind the seams do not.
- const inner=o=>/^Внутри/.test(o.name)||o.name==='Одежда на штанге'||parts.get(o)==='bed-wardrobe-inside',goods=[],darks=[]
+ const inner=o=>/^Внутри/.test(o.name)||o.name==='Одежда на штанге'||parts.get(o)==='bed-wardrobe-inside',goods=[],darks=[],high=[],lids=[]
  let known=0
  function collect(){
   if(known===root.children.length)return
-  known=root.children.length;goods.length=darks.length=0
-  root.traverse(o=>{if(o.name==='Темнота за створками')darks.push(o);else if(inner(o)&&o!==root)goods.push(o)})
+  known=root.children.length;goods.length=darks.length=high.length=lids.length=0
+  root.traverse(o=>{if(o.userData.above)high.push(o);if(o.userData.lid)lids.push(o);if(o.name==='Темнота за створками')darks.push(o);else if(inner(o)&&o!==root)goods.push(o)})
  }
  return {
   group,
@@ -108,6 +109,9 @@ export function buildFlat({root,parts,outside,cap,shadow}){
    const above=x===undefined
    pieces.forEach(({high,low,sheet},i)=>{for(const o of high)o.visible=!above&&!gone[i];for(const o of sheet)o.visible=above;for(const o of low)o.visible=gone[i]})
    for(const o of root.children){const own=where(o);if(own===-3||gone[own]){if(o.visible)hidden.add(o);o.visible=false}}
+   // The wall units and the frame of the kitchen go for the view from above and from their back, the worktop stays in sight.
+   collect();if(above||x>0)for(const o of high){if(o.visible)hidden.add(o);o.visible=false}
+   for(const o of lids)o.visible=above||x>0
    this.inside()
    return walls.flatMap(({bath},i)=>bath&&gone[i]?[bath]:[])
   },
@@ -115,7 +119,7 @@ export function buildFlat({root,parts,outside,cap,shadow}){
   open:['hall-bedroom-wardrobe'],
   // Doors show and hide things as they move, so this runs before every frame.
   inside(){for(const o of hidden)o.visible=false;collect();for(const o of goods){const own=o.parent===root?where(o):-1;if(own<0||!pieces[own].low[0].visible)o.visible=true}for(const o of darks)o.visible=false;wardrobe()},
-  show(){for(const o of hidden)o.visible=true;hidden.clear()},
+  show(){for(const o of hidden)o.visible=true;hidden.clear();for(const o of lids)o.visible=false},
   leave(){this.show();group.visible=false}
  }
 }

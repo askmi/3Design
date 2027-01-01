@@ -22,7 +22,7 @@ function workWhenIdle(){
   if(work.length)return idle(run)
   finish()
   // One frame with the insides puts them on the graphics card before the first opening.
-  showInsides(true);R.render(scene,camera);showInsides();dirty=true;loadPhotos();openHallway()
+  showInsides(true);R.render(scene,camera);showInsides();dirty=true;loadPhotos();openHallway().then(openAhead)
  })
 }
 const $=s=>document.querySelector(s), V=T.Vector3, pi=Math.PI, R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}), scene=new T.Scene(), camera=new T.PerspectiveCamera(72,1,.014,30)
@@ -936,22 +936,38 @@ async function upload(root){
  for(const map of all){await new Promise(done=>setTimeout(done,8));R.initTexture(map)}
 }
 // The bedroom is built with the hallway, its furniture loads when somebody goes there: src/rooms/bedroom/.
-let bedroom,bedroomComing
-const openBedroom=()=>bedroomComing??=(async()=>{
+// The kitchen and living room load the same way: src/rooms/living/. The room one stands in comes first.
+let bedroom,bedroomComing,living,livingComing
+// Mirrors draw with their own variant of every shader: both are ready before the room is seen.
+async function reflected(root){const small=new T.WebGLRenderTarget(4,4),now=R.getRenderTarget();R.setRenderTarget(small);const ready=R.compileAsync(root,camera,scene);R.setRenderTarget(now);await ready;small.dispose()}
+async function furnishRoom(load){
  await openHallway()
- const {furnish}=await import('./src/rooms/bedroom/bedroom.js'),built=await furnish()
+ const {furnish}=await load(),built=await furnish()
  allParts.push(...[...parts.keys()].slice(allParts.length));hallway.root.updateMatrixWorld(true)
- // Mirrors draw with their own variant of every shader: both are ready before the room is seen.
- const small=new T.WebGLRenderTarget(4,4),now=R.getRenderTarget();R.setRenderTarget(small);const reflected=R.compileAsync(hallway.root,camera,scene);R.setRenderTarget(now);await reflected;small.dispose()
+ if(built.wood){woods.push(built.wood);originalNames.push(built.wood.name);applyWood(selectedWood,selectedMap)}
+ await reflected(hallway.root)
  await R.compileAsync(hallway.root,camera,scene);await upload(hallway.root)
- built.show();bedroom=built;dirty=true;if(whole)cutWalls(planNear);loadPhotos();window.bedroomReady=true
-})().catch(error=>{bedroomComing=undefined;throw error})
+ built.show();return built
+}
+// With a mouse at hand the other rooms come while one still looks at the bathroom, in the moments nobody moves: then the way there takes no waiting.
+// A phone keeps its memory and its traffic until somebody goes there. The checks look at every step apart.
+let movedAt=0
+async function openAhead(){
+ if(!matchMedia('(pointer:fine)').matches||navigator.connection?.saveData||location.search==='?check')return
+ const quiet=async()=>{while(performance.now()-movedAt<900||document.hidden)await new Promise(done=>setTimeout(done,150))}
+ await quiet();await openBedroom();await quiet();await openLiving()
+}
+const furnished=()=>{dirty=true;if(whole)cutWalls(planNear);loadPhotos()}
+const openBedroom=()=>bedroomComing??=(async()=>{bedroom=await furnishRoom(()=>import('./src/rooms/bedroom/bedroom.js'));furnished();window.bedroomReady=true})().catch(error=>{bedroomComing=undefined;throw error})
+const openLiving=()=>livingComing??=(async()=>{living=await furnishRoom(()=>import('./src/rooms/living/living.js'));living.corner(cornerChoice);furnished();window.livingReady=true})().catch(error=>{livingComing=undefined;throw error})
+const inLivingRoom=()=>camera.position.x<-1.15&&camera.position.z<3
 const openHallway=()=>hallwayComing??=(async()=>{
- const [{buildHallway,views},{setup,views:bedViews},plan]=await Promise.all([import('./src/rooms/hallway/hallway.js'),import('./src/rooms/bedroom/bedroom.js'),import('./src/rooms/bathroom/flat.js')])
- setup({files:files.bedroom,texture,parts,changed:()=>{dirty=true;if(whole)cutWalls(planNear)},card:id=>{pointer??=[innerWidth/2,innerHeight/2];if(closed!==id)pinCard(id)}})
+ const [{buildHallway,views},{setup,views:bedViews},room,plan]=await Promise.all([import('./src/rooms/hallway/hallway.js'),import('./src/rooms/bedroom/bedroom.js'),import('./src/rooms/living/living.js'),import('./src/rooms/bathroom/flat.js')])
+ const given={texture,parts,changed:()=>{dirty=true;if(whole)cutWalls(planNear)},card:id=>{pointer??=[innerWidth/2,innerHeight/2];if(closed!==id)pinCard(id)}}
+ setup({...given,files:files.bedroom});room.setup({...given,files:{...files.living,laptop:files.bedroom.laptop,linen:files.bedroom.linen}})
  const built=await buildHallway({renderer:R,scene,files:{...files.hall,clothes:files.bedroom.clothes},texture,parts,mechanism,mechanisms,actions,toggle,bathDoor:doorLevers[0].parent,wood:doorNoce,bathroomMirror:mirror})
- allParts.push(...[...parts.keys()].slice(allParts.length));hallViews={...views,...bedViews};woods.push(built.oak);originalNames.push(built.oak.name);applyWood(selectedWood,selectedMap)
- built.update(false,lampLevel.value);built.root.updateMatrixWorld(true);await R.compileAsync(built.root,camera,scene);await upload(built.root)
+ allParts.push(...[...parts.keys()].slice(allParts.length));hallViews={...views,...bedViews,...room.views};woods.push(built.oak);originalNames.push(built.oak.name);applyWood(selectedWood,selectedMap)
+ built.update(false,lampLevel.value);built.root.updateMatrixWorld(true);await reflected(built.root);await R.compileAsync(built.root,camera,scene);await upload(built.root)
  flatShell={...plan,...plan.buildFlat({root:built.root,parts,outside:planOutside,cap:planCut,shadow:flatShadow()})};scene.add(flatShell.group)
  hallway=built;hall.visible=false;watchHallway();dirty=true;window.hallReady=true
 })().catch(error=>{hallwayComing=undefined;throw error})
@@ -959,7 +975,7 @@ function comeBack(){for(const o of away.splice(0))o.visible=true}
 function watchHallway(){
  if(!hallway)return
  const here=inHallway(),open=mechanisms.door.t>0
- if(here&&!bedroomComing)openBedroom().catch(error=>console.error(error))
+ if(here&&!(bedroomComing&&livingComing)){const [first,then]=inLivingRoom()?[openLiving,openBedroom]:[openBedroom,openLiving];first().then(then).catch(error=>console.error(error))}
  hallway.update(Boolean(whole)||!planView&&!topView&&!shownLayers.size&&(here||open),lampLevel.value,whole?.10*lampLevel.value+.012:0)
  if(whole){flatShell.inside();for(const mesh of planHidden)mesh.visible=false}
  if(!here||open||whole)comeBack()
@@ -967,10 +983,32 @@ function watchHallway(){
  if(document.body.classList.contains('hallway')!==here){
   if(!here&&hallSystems.matches(':popover-open'))hallSystems.hidePopover()
   document.body.classList.toggle('hallway',here)
-  $('#views').hidden=here;$('#hall-views').hidden=!here;$('#other-room').textContent=here?'← Ванная':'Коридор →'
+  $('#views').hidden=here;$('#hall-views').hidden=!here
  }
- const [place,finish]=whole?['КВАРТИРА','Bergen Maple']:!here?['ВАННАЯ','Erding Pearl']:camera.position.z>3?['СПАЛЬНЯ','Bergen Maple']:['КОРИДОР','Loom Natural'],title=$('header b')
+ showRoom(whole?whole.menu:roomNow())
+ const [place,finish]=whole?['КВАРТИРА','Bergen Maple']:!here?['ВАННАЯ','Erding Pearl']:camera.position.z>3&&camera.position.x>-1.1?['СПАЛЬНЯ','Bergen Maple']:camera.position.z>3.2?['БАЛКОН','Bergen Maple']:inLivingRoom()?['КУХНЯ-ГОСТИНАЯ','Bergen Maple']:['КОРИДОР','Loom Natural'],title=$('header b')
  if(title.textContent!==finish||!$('header small').firstChild.data.startsWith(place)){$('header small').firstChild.data=place+' \u00a0 / \u00a0 3D';title.textContent=finish}
+}
+// The list of rooms in the bottom menu and the views of the room one stands in beside it. Both plans of the flat are at hand in every room.
+const rooms={bath:['Умывальник'],hall:['Коридор • Коридор'],bedroom:['Спальня • Кровать',()=>openBedroom()],living:['Гостиная • Гостиная',()=>openLiving()],balcony:['Балкон • Балкон',()=>openBedroom()]}
+const roomOf={'Коридор':'hall','Спальня':'bedroom','Гостиная':'living','Балкон':'balcony'}
+const roomNow=()=>{const {x,z}=camera.position;return !inHallway()?'bath':z>3&&x>-1.1?'bedroom':z>3.2?'balcony':inLivingRoom()?'living':'hall'}
+let roomShown='bath',roomWanted=0
+function showRoom(id){
+ if(id===roomShown)return
+ roomShown=id
+ for(const button of document.querySelectorAll('[data-room]')){const on=button.dataset.room===id;button.setAttribute('aria-pressed',String(on));if(on)$('#room-name').textContent=button.textContent}
+ for(const button of document.querySelectorAll('#hall-views button')){const own=roomOf[button.dataset.view.split(' • ')[0]];button.hidden=Boolean(own)&&own!==id}
+ showActive()
+}
+// A room still on its way opens when its furniture is there. The last choice counts.
+async function goTo(id){
+ const button=$('#room-toggle'),[name,load]=rooms[id],mine=++roomWanted
+ if(id==='bath'){button.removeAttribute('aria-busy');return view(name)}
+ button.setAttribute('aria-busy','true')
+ try{await openHallway();await load?.();if(mine===roomWanted)view(name)}
+ catch(error){console.error(error);if(mine===roomWanted)fail('Помещение не загрузилось. Проверьте связь и попробуйте ещё раз.',()=>goTo(id))}
+ finally{if(mine===roomWanted)button.removeAttribute('aria-busy')}
 }
 const planName='3D-план',planTarget=new V(0,.74,-.12)
 // The plan stands like a model on a seamless backdrop: light by day, dark in the evening.
@@ -997,7 +1035,7 @@ const softShadow=(outline,wide=8,[u,v]=[0,0])=>new T.Mesh(new T.PlaneGeometry(wi
 }),color:0,transparent:true,depthWrite:false,toneMapped:false}))
 const planShadow=softShadow([[-1.04,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,1.57],[-1.04,1.57]])
 function flatShadow(){
- const o=softShadow([[-5.1,-1.5],[-1.05,-1.5],[-1.05,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,-.79],[2.6,-.79],[2.6,7.78],[-2.7,7.78],[-2.7,3.36],[-5.1,3.36]],16,[-1.25,3])
+ const o=softShadow([[-5.1,-1.8],[.22,-1.8],[.22,-1.02],[1.04,-1.02],[1.04,-.79],[2.6,-.79],[2.6,7.78],[-2.7,7.78],[-2.7,3.36],[-5.1,3.36]],16,[-1.25,3])
  o.rotation.x=-pi/2;o.position.set(-1.25,0,3);o.renderOrder=-5;o.material.opacity=planShadow.material.opacity;return o
 }
 planShadow.rotation.x=-pi/2;planShadow.position.y=-.104;planShadow.renderOrder=-5;planShell.add(planShadow)
@@ -1095,13 +1133,13 @@ function view(name){
  if(realism?.view(name)){viewname=name;return}
  comeBack()
  if([boardName,planName,flatPlan,flatTop].includes(name))finish()
- const room=whole?.room??(camera.position.z>3?'bedroom':'hall')
+ const here=whole?.menu??roomNow(),room=whole?.room??(inLivingRoom()?'living':camera.position.z>3?'bedroom':'hall')
  if(whole){for(const [id,t] of whole.doors)Object.assign(mechanisms[id],{t,target:t});whole=undefined;showWalls();flatShell.leave();for(const m of Object.values(mechanisms))m.apply(m.t,m.target)}
  if(boardView!==(name===boardName))toggle('wc-cabinet',boardView=name===boardName)
  if(pinned)hideCard()
  viewname=name;const [x,y,z,a,b,c,f,lines]=positions[name]??stills[name]??hallViews[name]??flatViews[name];fov=f;topView=name==='Сверху'||name===flatTop;planView=name===planName||name===flatPlan
  if(name in flatViews){
-  whole={room,at:flatAt(room),doors:flatShell.open.map(id=>[id,mechanisms[id].target])}
+  whole={room,menu:here,at:flatAt(room),doors:flatShell.open.map(id=>[id,mechanisms[id].target])}
   for(const id of flatShell.open){const m=mechanisms[id];m.t=m.target=1;m.apply(1,1)}
  }
  planShell.visible=planView&&!whole&&!shownLayers.size;document.body.classList.toggle('plan',planShell.visible||Boolean(whole));planNear=undefined;showWalls();showInsides()
@@ -1112,20 +1150,15 @@ function view(name){
  side=lines==='square'?yaw-Math.round(yaw/pi*2)*pi/2:0;rise=lines?pitch-upright(pitch):0
  if(planView){planAngle=-pi/4;planTilt=whole?.92:.72;placePlanCamera()}else if(!whole)tintFrame()
  hall.visible=mechanisms.door.t>0&&!planView&&!hallway;watchHallway()
- document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',(o.dataset.view??o.textContent)===name));resize()
+ document.querySelectorAll('nav button').forEach(o=>o.classList.toggle('on',(o.dataset.view??o.textContent)===name));resize();showActive()
 }
+// The button of the view stands whole inside a bar that scrolls, in the middle where it can.
+function showActive(){for(const bar of document.querySelectorAll('footer nav')){const on=bar.querySelector('.on');if(!on||bar.scrollWidth<=bar.clientWidth)continue;const a=on.getBoundingClientRect(),b=bar.getBoundingClientRect();bar.scrollLeft+=(a.left+a.right-b.left-b.right)/2}}
+addEventListener('resize',()=>requestAnimationFrame(showActive))
 // The build has already put a button for every view into the page.
 for(const button of document.querySelectorAll('#views button'))button.onclick=()=>view(button.textContent)
 for(const button of document.querySelectorAll('#hall-views button'))button.onclick=()=>view(button.dataset.view)
-// One button leads to the other room, the menu beside it always shows the views of the room one stands in.
-$('#other-room').onclick=async()=>{
- const button=$('#other-room')
- if(inHallway())return view('Умывальник')
- button.setAttribute('aria-busy','true')
- try{await openHallway();view('Коридор • Коридор')}
- catch(error){console.error(error);fail('Коридор не загрузился. Проверьте связь и попробуйте ещё раз.',()=>button.click())}
- finally{button.removeAttribute('aria-busy')}
-}
+for(const button of document.querySelectorAll('[data-room]'))button.onclick=()=>{$('#room-picker').hidePopover();goTo(button.dataset.room)}
 const picker=$('#wood-picker'), woodToggle=$('#wood-toggle'), woodStatus=$('#wood-status')
 const woodButtons=new Map()
 const originalNames=woods.map(material=>material.name)
@@ -1190,8 +1223,10 @@ woodToggle.disabled=false
 for(const menu of document.querySelectorAll('.menu')){
  const toggle=$(`[popovertarget=${menu.id}]`)
  const place=()=>{
-  const {left,bottom}=toggle.getBoundingClientRect()
-  menu.style.top=bottom+8+'px';menu.style.left=Math.max(12,Math.min(left,canWidth()-(menu.offsetWidth||(menu===picker?350:210))-12))+'px'
+  const {left,top,bottom}=toggle.getBoundingClientRect()
+  // The list of rooms stands over its button at the bottom of the screen.
+  if(toggle.closest('footer'))menu.style.bottom=canHeight()-top+8+'px';else menu.style.top=bottom+8+'px'
+  menu.style.left=Math.max(12,Math.min(left,canWidth()-(menu.offsetWidth||(menu===picker?350:210))-12))+'px'
  }
  // Placed before the first paint; the toggle event only refines the width.
  menu.addEventListener('beforetoggle',event=>{if(event.newState==='open')place()})
@@ -1218,9 +1253,15 @@ options('holder',place=>{
  else if(!['Унитаз','Дверь','Сверху'].includes(viewname))view('Унитаз')
 })
 
+// The corner between the two windows: free or the desk.
+let cornerChoice='empty'
+options('corner',value=>{cornerChoice=value;living?.corner(value);if(whole)cutWalls(planNear)})
+
 // Hold Command or Control to identify the object under the cursor.
 const objects=/*OBJECTS*/ {}, refs=/*REFS*/ {}
+// Layer 3: behind a wall for the last frame, see src/rooms/hallway/sight.js. A click counts from where one stands now.
 const card=$('#inspect'),raycaster=new T.Raycaster(),allParts=[...parts.keys()]
+raycaster.layers.enable(3)
 let pinned=false,closed,pointer,inspecting=false,inspected,inspectedWood,pending=false,lastGap=0
 function setInspecting(on){
  if(on)pending=true
@@ -1251,7 +1292,7 @@ function references(object){
 const photos=new Map()
 async function loadPhotos(){
  // Photos of the bedroom wait until somebody goes there.
- const idsOf=bed=>Object.entries(objects).filter(([id])=>/^bed(-|$)/.test(id)===bed).flatMap(([,o])=>o.refs??[]),here=new Set(idsOf(false)),later=new Set(bedroom?[]:idsOf(true).filter(id=>!here.has(id)))
+ const idsOf=far=>Object.entries(objects).filter(([id])=>(/^bed(-|$)/.test(id)&&!bedroom||/^(kit|liv)-/.test(id)&&!living)===far).flatMap(([,o])=>o.refs??[]),here=new Set(idsOf(false)),later=new Set(idsOf(true).filter(id=>!here.has(id)))
  const queue=[...new Set([...Object.entries(refs).filter(([id])=>!later.has(id)).map(([,ref])=>ref),...woodCatalog.map(option=>({photo:option.thumbnail}))].map(ref=>ref.photo))].filter(url=>url&&!/^(data|blob):/.test(url)&&!photos.has(url))
  let missed=false
  await Promise.all([1,2,3,4].map(async()=>{
@@ -1269,7 +1310,7 @@ function element(tag,text,parent=card){
  return node
 }
 function fillCard(id,anchor){
- const chosen=bedroom?.choices[id],own=objects[id+'-'+chosen?.now()],object=own??objects[id],found=references(object)
+ const chosen=bedroom?.choices[id]??living?.choices?.[id],own=objects[id+'-'+chosen?.now()],object=own??objects[id],found=references(object)
  card.replaceChildren()
  card.dataset.part=id
  const close=element('button','✕');close.className='close';close.ariaLabel='Закрыть';close.onclick=hideCard
@@ -1487,7 +1528,8 @@ function render(ms){
  p.z=T.MathUtils.clamp(p.z+Math.cos(yaw)*v-Math.sin(yaw)*u,p.x>-.102?-.54:-1.26,Math.max(.706,p.z));dirty=true}}
  animate(dt)
  if(dirty)watchHallway()
- if(dirty){R.render(scene,camera);if(shownLayers.size)callouts.draw(R,camera,shownLayers,[$('header').offsetHeight,$('footer').offsetHeight],takenByList());dirty=false;pending=true}
+ if(drag||keys.size)movedAt=ms
+ if(dirty){hallway?.sight.from(hallway.root.visible&&!whole&&!shownLayers.size?camera.position:null);R.render(scene,camera);if(shownLayers.size)callouts.draw(R,camera,shownLayers,[$('header').offsetHeight,$('footer').offsetHeight],takenByList());dirty=false;pending=true}
  inspect();hover()
  requestAnimationFrame(render)}
 roomLight.fit(model)
@@ -1575,7 +1617,8 @@ window.hallwayFile=async(ids=[])=>{
 window.stand=(x,y,z,a,b,c)=>{if(x!==undefined){camera.position.set(x,y,z);camera.rotation.order='YXZ';camera.lookAt(a,b,c);pitch=camera.rotation.x;yaw=camera.rotation.y;side=rise=0;resize();watchHallway()}return camera.position.toArray()}
 window.hallwayRoot=()=>hallway.root
 window.bedroomLoad=()=>openBedroom()
-window.choose=(id,key)=>{const wait=bedroom.choices[id].set(key);dirty=true;return wait}
+window.livingLoad=()=>openLiving()
+window.choose=(id,key)=>{const wait=(bedroom?.choices[id]??living.choices[id]).set(key);dirty=true;return wait}
 window.act=(id,name='')=>act([...parts.keys()].find(mesh=>parts.get(mesh)===id&&mesh.name.includes(name)))
 // Capture a close-up of each wood surface for render and regression checks.
 window.captureWood=id=>{

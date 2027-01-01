@@ -41,6 +41,8 @@ export function overlaps(root,{near=.001,least=2e-6}={}){
    const [a,b]=[list[i],list[j]],gap=b.d-a.d
    if(a.low[0]>=b.high[0]||b.low[0]>=a.high[0]||a.low[1]>=b.high[1]||b.low[1]>=a.high[1])continue
    if(gap>5e-5&&(key[1]==='+'?b:a).print)continue
+   // Parts of one appliance lie closer together than the joints of the furniture; the back of a printed letter never shows.
+   if(a.o.userData.model&&a.o.userData.model===b.o.userData.model&&(gap>2e-4||a.print||b.print))continue
    // Two pieces of one plain material look the same whichever is in front.
    if(a.plain&&a.plain===b.plain)continue
    const common=area(a.flat,b.flat);if(common<least)continue

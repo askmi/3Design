@@ -13,13 +13,17 @@ button,nav{pointer-events:auto;color:white;background:#211d19c9;border:1px solid
 nav{display:flex;padding:4px;flex-wrap:wrap;justify-content:center}
 nav button{background:transparent;border:none;backdrop-filter:none}
 button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;background:#f9f4eb}
-/* The button to the other room and the menu of views of this one. */
-#places{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%}
+/* The list of rooms and, beside it, the views of the room one stands in. */
+/* The button keeps its place and width in every room. */
+#places{display:flex;align-items:center;gap:8px;width:100%}
 #places nav{min-width:0}
-#other-room{flex:none;white-space:nowrap;border-color:#bfae98}
-#other-room[aria-busy="true"]{opacity:.6}
+/* The views stay in one row on a laptop; what does not fit scrolls inside the bar, as on a phone. */
+@media(max-width:1600px){footer nav button{flex:none;padding-inline:9px;white-space:nowrap}footer nav{flex-wrap:nowrap;justify-content:safe center;overflow-x:auto;scrollbar-width:thin}}
+#room-toggle{flex:none;display:flex;justify-content:space-between;min-width:158px;gap:8px;white-space:nowrap;border-color:#bfae98}
+#room-toggle[aria-expanded="true"]{color:#231f1d;background:#f9f4eb}
+#room-toggle[aria-busy="true"]{opacity:.6}
 /* These belong to the bathroom only. */
-.hallway #realism-toggle,.hallway #holder-toggle,.hallway #systems-toggle,.hallway #save,body:not(.hallway) #hall-systems-toggle{display:none}
+.hallway #realism-toggle,.hallway #holder-toggle,.hallway #systems-toggle,.hallway #save,body:not(.hallway) :is(#hall-systems-toggle,#corner-toggle){display:none}
 /* «Электрика» of the hallway: the lines of the switchboard and its devices. */
 #hall-systems{width:min(330px,calc(100vw - 24px));padding:12px}
 #hall-systems h2{font-size:15px;margin:0;padding:0 4px}
@@ -177,7 +181,7 @@ button:hover,button.on,.scene-tools>button[aria-expanded="true"]{color:#231f1d;b
  :root{--big:1.75}
 }
 @media(min-width:2400px) and (min-height:1300px){
- header>*,footer nav,#other-room,#legend,#help,#cross>button,.menu>*,#inspect>*{zoom:var(--big)}
+ header>*,footer nav,#room-toggle,#legend,#help,#cross>button,.menu>*,#inspect>*{zoom:var(--big)}
  #cross{grid-template-columns:repeat(3,auto)}
  #cross button{width:42px}
  .menu{min-width:calc(190px*var(--big))}

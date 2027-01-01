@@ -1,4 +1,5 @@
 <!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Erding Pearl · Ванная</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="scene.css">
 <!--POSTER--><div id="load" role="status">Загрузка интерьера…</div>
 <header><div><small>ВАННАЯ &nbsp; / &nbsp; 3D</small><b>Erding Pearl</b></div>
@@ -8,11 +9,19 @@
   <img id="wood-thumbnail" alt="" hidden><span>MDF</span><span aria-hidden="true">▾</span>
  </button>
  <button id="holder-toggle" data-live popovertarget="holder-picker" title="Гигиенический бокс: бумага и ёршик">WC-бокс<span aria-hidden="true">▾</span></button>
+ <button id="corner-toggle" popovertarget="corner-picker" title="Угол у двух окон: свободно или рабочий стол">Угол<span aria-hidden="true">▾</span></button>
  <button id="light-toggle" popovertarget="light-picker">Свет<span aria-hidden="true">▾</span></button>
  <button id="systems-toggle" data-live popovertarget="systems-picker" aria-pressed="false">Инженерка<span aria-hidden="true">▾</span></button>
  <button id="hall-systems-toggle" popovertarget="hall-systems" aria-expanded="false">Инженерка<span aria-hidden="true">▾</span></button>
  <button id="save" data-live>↓ GLB</button>
 </div></header>
+<section id="room-picker" class="menu" popover aria-label="Помещение">
+ <button data-room="bath" aria-pressed="true">Ванная</button>
+ <button data-room="hall" aria-pressed="false">Коридор</button>
+ <button data-room="bedroom" aria-pressed="false">Спальня</button>
+ <button data-room="living" aria-pressed="false">Кухня-гостиная</button>
+ <button data-room="balcony" aria-pressed="false">Балкон</button>
+</section>
 <section id="wood-picker" class="menu" popover aria-labelledby="wood-title">
  <h2 id="wood-title">Декоры МДФ</h2>
  <div id="wood-options"></div>
@@ -21,6 +30,10 @@
 <section id="holder-picker" class="menu" popover aria-label="Место WC-бокса">
  <button data-holder="toilet" aria-pressed="false">У унитаза</button>
  <button data-holder="side" aria-pressed="true">У двери</button>
+</section>
+<section id="corner-picker" class="menu" popover aria-label="Угол у двух окон">
+ <button data-corner="empty" aria-pressed="true">Свободно</button>
+ <button data-corner="desk" aria-pressed="false">Рабочий стол</button>
 </section>
 <section id="light-picker" class="menu" popover aria-label="Свет">
  <button data-light="day" aria-pressed="true">День</button>
@@ -34,7 +47,7 @@
 </section>
 <section id="hall-systems" class="menu" popover="manual" aria-label="Инженерка коридора"></section>
 <aside id="inspect" aria-live="polite" hidden></aside>
-<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><div id="places"><button id="other-room" class="live">Коридор →</button><nav id="views"><!--VIEWS--></nav><nav id="hall-views" hidden><button data-view="Квартира • 3D-план">3D-план</button><button data-view="Квартира • Сверху">Сверху</button><!--HALL_VIEWS--><!--BED_VIEWS--></nav></div><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span class="touch"> · Щипок приближает · Удержание расскажет о предмете</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
+<footer><div id="cross"><button data-k="w">↑</button><button data-k="a">←</button><button data-k="s">↓</button><button data-k="d">→</button></div><div id="places"><button id="room-toggle" class="live" popovertarget="room-picker" aria-expanded="false"><span id="room-name">Ванная</span><span aria-hidden="true">▴</span></button><nav id="views"><!--VIEWS--></nav><nav id="hall-views" hidden><button data-view="Квартира • 3D-план">3D-план</button><button data-view="Квартира • Сверху">Сверху</button><!--HALL_VIEWS--><!--BED_VIEWS--><!--LIVING_VIEWS--></nav></div><div id="legend" hidden></div><div id="help"><span class="live">Нажмите на предмет, чтобы открыть или включить · </span>Потяните для поворота<span class="wide"> · WASD или стрелки для движения · Колесо или щипок для приближения</span><span class="touch"> · Щипок приближает · Удержание расскажет о предмете</span><span id="inspect-hint"> · Удерживайте ⌘ или Ctrl, чтобы узнать предмет</span></div></footer>
 <script>
 // A request that failed for good: the picture stays, with the reason in plain words and a way to try again.
 function fail(text='Не удалось загрузить интерьер. Проверьте связь и попробуйте ещё раз.',again=()=>location.reload()){

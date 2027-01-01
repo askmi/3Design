@@ -4,6 +4,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import hallObjects from '../src/rooms/hallway/objects.json' with {type:'json'}
 import bedObjects from '../src/rooms/bedroom/objects.json' with {type:'json'}
+import livObjects from '../src/rooms/living/objects.json' with {type:'json'}
 import {rooms} from '../src/rooms.js'
 import {checkMaterials,loadMaterials,loadObjects} from './materials.mjs'
 import {serve} from './serve.mjs'
@@ -74,10 +75,25 @@ async function newPage(width,height,device){
  }})
  return p
 }
+// Holds a key for so long in the time of the scene: a frame moves the visitor by at most .05 s, so on a busy computer the clock on the wall runs ahead.
+async function hold(p,key,ms){
+ await p.keyboard.down(key);await p.evaluate(ms=>new Promise(done=>{let last=performance.now(),sum=0;const step=now=>{sum+=Math.min(50,Math.max(0,now-last));last=now;sum<ms?requestAnimationFrame(step):done()};requestAnimationFrame(step)}),ms);await p.keyboard.up(key)
+}
 async function room(width=1280,height=860,device){
  const p=await newPage(width,height,device)
- await p.goto(url+'bathroom/');await p.waitForFunction(()=>!!window.capture,null,{timeout:100000})
+ // With ?check the other rooms wait for a click, see openAhead in scene.js: what comes by itself is checked in rooms().
+ await p.goto(url+'bathroom/?check');await p.waitForFunction(()=>!!window.capture,null,{timeout:100000})
  return p
+}
+// The bottom menu: the list of rooms, then a view of the room one stands in.
+async function enter(p,id){
+ const press=q=>p.evaluate(()=>matchMedia('(hover:none)').matches).then(touch=>touch?p.locator(q).tap():p.locator(q).click())
+ await press('#room-toggle');await press(`[data-room=${id}]`);await p.waitForFunction(id=>document.querySelector(`[data-room=${id}]`).getAttribute('aria-pressed')==='true'&&!document.querySelector('#room-toggle').hasAttribute('aria-busy'),id)
+}
+async function visit(p,name){
+ const button=p.locator(`#hall-views [data-view="${name}"]`),id={'Коридор':'hall','Спальня':'bedroom','Гостиная':'living','Балкон':'balcony'}[name.split(' • ')[0]]
+ if(!await button.isVisible())await enter(p,id??'hall')
+ await button.click()
 }
 // Everything a check needs on the page of the room.
 function tools(p){
@@ -239,7 +255,7 @@ async function clicks(){
  const {setOption,card,openView,pointOf,showPart,hidden,planParts,state,click}=tools(p)
  await p.waitForFunction(()=>window.hallReady)
  // The furniture of the bedroom is not here yet, bedroom() checks it.
- assert.deepEqual([...new Set(await p.evaluate(()=>window.partNames()))].filter(id=>!bedObjects[id]).sort(),Object.keys(objects).filter(id=>!bedObjects[id]).sort())
+ assert.deepEqual([...new Set(await p.evaluate(()=>window.partNames()))].filter(id=>!bedObjects[id]&&!livObjects[id]).sort(),Object.keys(objects).filter(id=>!bedObjects[id]&&!livObjects[id]).sort())
  // The cutaway plan shows both ends of the room as it turns, and the room is whole again afterwards.
  await openView('3D-план')
  const front=await planParts()
@@ -553,7 +569,7 @@ async function photosInCards(){
   }
   return result
  })
- const wanted=Object.keys(objects).filter(id=>!bedObjects[id]&&objects[id].refs.some(ref=>/\.(png|jpe?g|webp)$/.test(catalog.get(ref).path??'')))
+ const wanted=Object.keys(objects).filter(id=>!bedObjects[id]&&!livObjects[id]&&objects[id].refs.some(ref=>/\.(png|jpe?g|webp)$/.test(catalog.get(ref).path??'')))
  assert.ok(shown.length>30&&wanted.every(id=>shown.some(([other])=>other===id)),'Не у всех предметов есть фото: '+wanted.filter(id=>!shown.some(([other])=>other===id)))
  for(const [id,width,scheme] of shown)assert.ok(width>=100&&scheme==='blob:','Фото не показано: '+id)
 }
@@ -694,7 +710,7 @@ async function hallway(){
  for(const id of doors)await p.evaluate(id=>window.act(id),id)
  await p.evaluate(()=>window.settle())
  const at=()=>p.evaluate(()=>window.stand()),menu=p.locator('#hall-views')
- const walk=async(key,ms)=>{await p.keyboard.down(key);await p.waitForTimeout(ms);await p.keyboard.up(key);await p.evaluate(()=>window.settle())}
+ const walk=async(key,ms)=>{await hold(p,key,ms);await p.evaluate(()=>window.settle())}
  const look=(x,y,z,tx,ty,tz)=>p.evaluate(v=>window.stand(...v),[x,y,z,tx,ty,tz])
  const act=id=>p.evaluate(id=>{window.act(id);window.settle()},id)
  await look(.3,1.5,.45,2.4,1.5,.45);await walk('w',2500)
@@ -710,6 +726,8 @@ async function hallway(){
  await act('hall-bedroom-door');await walk('w',2500);assert.ok((await at())[2]>3.3,'Не вошли в спальню: '+await at());await act('hall-bedroom-door')
  await look(1.4,1.5,2.4,-3,1.5,2.4);await walk('w',3500)
  const balcony=await at();assert.ok(balcony[0]<-1.1,'Не дошли до балконной двери: '+balcony)
+ // The menu holds the views of the room one stands in, so come back from the balcony first.
+ await look(1.75,1.5,1.0,1.75,1.5,-.6);await p.evaluate(()=>window.settle())
  for(const name of ['Входная дверь','Щиток','Коридор','Спальня и балкон']){
   await menu.getByRole('button',{name,exact:true}).click();await p.evaluate(()=>window.settle())
   assert.equal(await menu.locator('.on').textContent(),name)
@@ -717,6 +735,13 @@ async function hallway(){
  for(const id of ['hall-entry-door','hall-panel','hall-wardrobe','hall-wine','hall-bedroom-wardrobe','hall-bedroom-door','hall-balcony-door']){
   await act(id);assert.ok((await p.evaluate(()=>window.sceneState().open)).includes(id),'Не открылось: '+id);await act(id)
  }
+ // The coat lift: a click on its rail brings it forward and down with the coats; a click on the wardrobe raises it, then the doors close.
+ const rail=()=>p.evaluate(()=>{let y=9,z=9;const root=window.hallwayRoot();root.updateMatrixWorld(true);root.traverse(o=>{if(o.name!=='Штанга лифта')return;o.geometry.computeBoundingBox();const q=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);if(q.max.x-q.min.x>.3){y=Math.min(y,(q.min.y+q.max.y)/2);z=Math.min(z,(q.min.z+q.max.z)/2)}});return {y,z,open:window.sceneState().open.filter(id=>id.startsWith('hall-bedroom-'))}})
+ const pull=()=>p.evaluate(()=>{window.act('hall-bedroom-wardrobe','Штанга лифта');window.settle()})
+ await act('hall-bedroom-wardrobe');const up=await rail();assert.ok(up.y>2.2&&up.z>3.15,'Штанга лифта не на месте: '+JSON.stringify(up))
+ await pull();const low=await rail();assert.ok(low.y<1.55&&low.z<2.5&&low.open.includes('hall-bedroom-lift'),'Лифт не опустил штангу: '+JSON.stringify(low))
+ await pull();assert.ok((await rail()).y>2.2,'Лифт не поднял штангу')
+ await pull();await act('hall-bedroom-wardrobe');const shut=await rail();assert.ok(shut.y>2.2&&!shut.open.length,'Шкаф не закрылся после лифта: '+JSON.stringify(shut))
  // «Инженерка»: the list of 19 lines, 15 devices and 3 power supplies, the frame on the board, the card of a breaker.
  // Each folding hook opens and folds by itself, two are open from the start.
  const hooks=()=>p.evaluate(()=>window.sceneState().open.filter(id=>id.startsWith('hall-hook-')).sort())
@@ -742,12 +767,12 @@ async function hallway(){
  await systemsClick();assert.ok(!await open()&&await list.isHidden()&&await card.isHidden(),'«Инженерка» коридора не закрылась')
  // The next frame puts the closed glass in its place.
  await p.waitForTimeout(200);await p.mouse.click(x,y);await p.evaluate(()=>window.settle());assert.ok(await open(),'Дверца щитка не открылась нажатием');await act('hall-panel')
- await p.locator('#other-room').click();await p.evaluate(()=>window.settle())
+ await enter(p,'bath');await p.evaluate(()=>window.settle())
  assert.ok(await menu.isHidden()&&await p.locator('#views').isVisible(),'Не вернулись в ванную')
  await p.close()
  const small=await room(412,740,{deviceScaleFactor:2,isMobile:true,hasTouch:true});await small.waitForFunction(()=>window.hallReady)
- await small.locator('#other-room').tap();await small.waitForTimeout(300)
- const seen=await small.evaluate(()=>{const boxes=[...document.querySelectorAll('.scene-tools > button, footer nav, #other-room')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect())
+ await enter(small,'hall');await small.waitForTimeout(300)
+ const seen=await small.evaluate(()=>{const boxes=[...document.querySelectorAll('.scene-tools > button, footer nav, #room-toggle')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect())
   return {page:document.documentElement.scrollWidth,outside:boxes.filter(r=>r.left<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5).length}})
  assert.deepEqual(seen,{page:412,outside:0},'Коридор на телефоне не по экрану')
  await small.screenshot({path:'.preview/phone-hallway.png'});await small.close()
@@ -759,7 +784,7 @@ async function bedroom(){
  const loaded=()=>p.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).filter(f=>/^(bedroom|card)-/.test(f)))
  assert.deepEqual(await loaded(),[],'Спальня грузится вместе с ванной')
  await p.evaluate(()=>{window.before=new Set();window.hallwayRoot().traverse(o=>window.before.add(o))})
- await p.locator('#other-room').click();await p.waitForFunction(()=>window.bedroomReady);await p.evaluate(()=>window.settle())
+ await enter(p,'hall');await p.waitForFunction(()=>window.bedroomReady);await p.evaluate(()=>window.settle())
  // The furniture of the bedroom stays in the bedroom: once a profile of its door closed the way to the living room.
  assert.deepEqual(await p.evaluate(()=>{const out=[];window.hallwayRoot().updateMatrixWorld(true);window.hallwayRoot().traverse(o=>{if(!o.isMesh||window.before.has(o))return;const g=o.geometry;g.computeBoundingBox();const z=g.boundingBox.clone().applyMatrix4(o.matrixWorld).min.z;if(z<2.88)out.push(o.name+' '+z.toFixed(2))});return out}),[],'Детали спальни стоят в коридоре')
  await p.evaluate(()=>window.stand(.8,1.5,2.4,-5,1.5,2.4));await p.keyboard.down('w');await p.waitForFunction(()=>window.stand()[0]<-1.5,null,{timeout:20000}).catch(()=>{});await p.keyboard.up('w');await p.evaluate(()=>window.settle())
@@ -778,8 +803,8 @@ async function bedroom(){
  assert.deepEqual(await flat(),[],'При открытых шкафах спальни грани рябят')
  for(const id of doors)await p.evaluate(id=>window.act(id),id)
  await p.keyboard.press('Escape')
- for(const [button,name] of [['Спальня','Спальня • Кровать'],['Шкаф','Спальня • Шкаф'],['Окно','Спальня • Окно']]){
-  await menu.locator(`[data-view="${name}"]`).click();await p.evaluate(()=>window.settle());assert.equal(await menu.locator('.on').textContent(),button)
+ for(const [button,name] of [['Кровать','Спальня • Кровать'],['Шкаф','Спальня • Шкаф'],['Окно','Спальня • Окно']]){
+  await visit(p,name);await p.evaluate(()=>window.settle());assert.equal(await menu.locator('.on').textContent(),button)
   assert.match(await p.locator('header').innerText(),/СПАЛЬНЯ/i)
  }
  // Clothes hang between the back of the wardrobe and its glass.
@@ -800,17 +825,17 @@ async function bedroom(){
  }
  assert.match(await card.locator('a').first().getAttribute('href'),/^https:\/\/www\.cosentino\.com/)
  // Walls, the bed and the wardrobe stop the visitor.
- const walk=async(from,to)=>{await p.evaluate(v=>window.stand(...v),[...from,...to]);await p.keyboard.down('w');await p.waitForTimeout(2000);await p.keyboard.up('w');await p.evaluate(()=>window.settle());return p.evaluate(()=>window.stand())}
+ const walk=async(from,to)=>{await p.evaluate(v=>window.stand(...v),[...from,...to]);await hold(p,'w',2000);await p.evaluate(()=>window.settle());return p.evaluate(()=>window.stand())}
  // From every view of the bottom menu all four arrows on the screen lead somewhere.
  for(const name of ['Спальня • Кровать','Спальня • Шкаф','Спальня • Окно'])for(const k of 'wsad'){
-  await p.locator(`#hall-views [data-view="${name}"]`).click();await p.evaluate(()=>window.settle())
+  await visit(p,name);await p.evaluate(()=>window.settle())
   const from=await p.evaluate(()=>window.stand());await p.locator(`[data-k=${k}]`).hover();await p.mouse.down();await p.waitForTimeout(400);await p.mouse.up()
   const to=await p.evaluate(()=>window.stand());assert.ok(Math.hypot(to[0]-from[0],to[2]-from[2])>.08,`${name}: стрелка ${k} не ведёт никуда`)
  }
  // The whole flat as a model: from both rooms, turned, clicked, and back to walking.
  const seen=()=>p.evaluate(()=>{let n=0;window.hallwayRoot().traverseVisible(()=>n++);return n}),picture=()=>p.locator('canvas').first().screenshot()
  for(const from of ['Коридор • Коридор','Спальня • Кровать']){
-  const go=name=>menu.locator(`[data-view="${name}"]`).click();await go(from);await p.evaluate(()=>window.settle());const before=await seen(),opened=await p.evaluate(()=>window.sceneState().open)
+  const go=name=>visit(p,name);await go(from);await p.evaluate(()=>window.settle());const before=await seen(),opened=await p.evaluate(()=>window.sceneState().open)
   for(const name of ['Квартира • 3D-план','Квартира • Сверху']){
    await go(name);await p.evaluate(()=>window.settle());assert.equal(await menu.locator('.on').getAttribute('data-view'),name)
    assert.match(await p.locator('header').innerText(),/КВАРТИРА/i);assert.equal(await p.locator('#cross').isVisible(),false,'Стрелки ходьбы на плане')
@@ -839,11 +864,130 @@ async function bedroom(){
  at=await walk([1,1.5,3.9],[1,1.5,0]);assert.ok(at[2]>3.65,'Прошли сквозь шкаф: '+at)
  await p.close()
  const small=await room(412,740,{deviceScaleFactor:2,isMobile:true,hasTouch:true});await small.waitForFunction(()=>window.hallReady)
- await small.locator('#other-room').tap();await small.waitForFunction(()=>window.bedroomReady);await small.locator('#hall-views [data-view="Спальня • Кровать"]').tap();await small.waitForTimeout(300)
+ await enter(small,'hall');await small.waitForFunction(()=>window.bedroomReady);await visit(small,'Спальня • Кровать');await small.waitForTimeout(300)
  assert.equal(await small.evaluate(()=>document.documentElement.scrollWidth),412);await small.screenshot({path:'.preview/phone-bedroom.png'});await small.close()
 }
+// The kitchen and living room: loads on the way there, everything opens, the table unfolds, the corner has two states, both plans show it.
+async function living(){
+ const words=o=>o.name.length>2&&(o.refs?.length||o.note)
+ for(const [id,o] of Object.entries(livObjects)){assert.ok(words(o),'Пустая карточка в гостиной: '+id);for(const ref of o.refs)assert.ok(catalog.has(ref),`Нет записи ${ref} для ${id}`)}
+ // Things without a chosen model say so and give their size.
+ for(const id of ['kit-hood','kit-sink','liv-track','liv-stone'])assert.match(livObjects[id].note,/\d.*[Мм]одель[^.]*не выбрана|[Мм]одель[^.]*не выбрана.*\d/s,'Карточка не говорит о модели или размере: '+id)
+ const p=await room();await p.waitForFunction(()=>window.hallReady)
+ const loaded=()=>p.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name.split('/').pop()).filter(f=>/^living-/.test(f)))
+ assert.deepEqual(await loaded(),[],'Гостиная грузится вместе с ванной')
+ await enter(p,'hall');await p.waitForFunction(()=>window.livingReady&&window.bedroomReady);await p.evaluate(()=>window.settle());assert.equal((await loaded()).length,8)
+ const menu=p.locator('#hall-views'),settle=()=>p.evaluate(()=>window.settle()),act=id=>p.evaluate(id=>{window.act(id);window.settle()},id),opened=()=>p.evaluate(()=>window.sceneState().open),stand=v=>p.evaluate(v=>window.stand(...v),v),flat=()=>p.evaluate(`(${overlaps})(window.hallwayRoot())`)
+ const go=async name=>{await visit(p,name);await settle()},names=()=>p.evaluate(()=>[...new Set(window.partNames())].filter(id=>/^(kit|liv)-/.test(id)))
+ // One row of views on a laptop.
+ assert.ok(await menu.evaluate(e=>e.offsetHeight<60&&e.scrollWidth<=e.clientWidth+1),'Меню видов не в один ряд')
+ // Middle screens: the bar never leaves the page nor covers its neighbour, the button of the view is whole.
+ const wide=p.viewportSize();for(const width of [768,1024,1180,1280]){
+  await p.setViewportSize({width,height:800});await p.waitForTimeout(150)
+  for(const view of ['Квартира • 3D-план','Гостиная • ТВ-стена','Коридор • Спальня и балкон']){await go(view);await p.waitForTimeout(60)
+   const s=await p.evaluate(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),bar=r('#hall-views'),on=r('#hall-views .on'),back=r('#room-toggle');return {page:document.documentElement.scrollWidth<=innerWidth,bar:bar.left>=back.right&&back.left>=0&&bar.right<=innerWidth&&bar.height<60,on:on.left>=bar.left-.5&&on.right<=bar.right+.5}})
+   assert.deepEqual(s,{page:true,bar:true,on:true},`Меню видов при ширине ${width}: ${view}`)}
+ }
+ await p.setViewportSize(wide);await go('Гостиная • Гостиная')
+ // Every thing has a card and every card its photos.
+ const found=await names(),pick=async(id,name)=>{await p.locator('#corner-toggle').click();await p.locator(`[data-corner=${id}]`).click();await p.keyboard.press('Escape');await settle();assert.equal(await p.locator(`[data-corner=${id}]`).getAttribute('aria-pressed'),'true');assert.deepEqual(await p.evaluate(()=>{const s=[];window.hallwayRoot().traverseVisible(o=>{if(o.name==='Рабочий стол'&&!o.isMesh)s.push(o.name)});return s}),name?[name]:[])}
+ assert.deepEqual(found.sort(),Object.keys(livObjects).sort())
+ const photos=await p.evaluate(async ids=>{const out=[];for(const id of ids)for(const image of window.cardImages(id)){await image.decode().catch(()=>{});if(!image.naturalWidth)out.push(id)}return out},found);assert.deepEqual(photos,[],'Нет фото в карточке')
+ assert.deepEqual(await flat(),[],'В гостиной грани лежат в одной плоскости и рябят')
+ for(const [button,view] of [['Гостиная','Гостиная • Гостиная'],['Кухня','Гостиная • Кухня'],['ТВ-стена','Гостиная • ТВ-стена']]){await go(view);assert.equal(await menu.locator('.on').textContent(),button);assert.match(await p.locator('header').innerText(),/ГОСТИНАЯ/i)}
+ await p.screenshot({path:'.preview/living.png'})
+ // Both states of the corner.
+ await pick('desk','Рабочий стол');assert.deepEqual(await flat(),[],'С рабочим столом грани рябят');await pick('empty')
+ // The same decor on the kitchen and the desk, one button changes both.
+ const boards=()=>p.evaluate(()=>{const s=new Set();window.hallwayRoot().traverse(o=>{if(o.isMesh&&/^(Верхний шкаф|Антресоль|Холодильник • фасад|Столешница рабочего стола)/.test(o.name)&&o.material.vertexColors)s.add(o.material.map.uuid)});return [...s]}),before=await boards();assert.equal(before.length,1)
+ await p.locator('#wood-toggle').click();await p.locator('#picker button[aria-pressed=false], #wood-picker button[aria-pressed=false]').first().click();await p.waitForFunction(old=>{let now;window.hallwayRoot().traverse(o=>{if(o.name==='Холодильник • фасад')now=o.material.map.uuid});return now!==old},before[0]);await p.keyboard.press('Escape')
+ // All that opens stands open together and nothing shares a plane; the drawer under the sink answers the foot sensor too.
+ // Behind the front under the hob two drawers go by themselves; of the two shelves over the oven only one is out at a time.
+ const doors=(await names()).filter(id=>/^kit-(drawer|dishwasher|bin|oven|niche|coffee|ninja|robot|column|fridge|upper-|top-)/.test(id)).sort((a,b)=>/cutlery|plates|coffee|ninja/.test(a)-/cutlery|plates|coffee|ninja/.test(b));assert.equal(doors.length,21)
+ for(const id of doors){await act(id);assert.ok((await opened()).includes(id),'Не открылось: '+id)}
+ assert.ok(!(await opened()).includes('kit-coffee'),'Обе полки ниши выдвинуты сразу')
+ assert.deepEqual(await flat(),[],'При открытой кухне грани рябят')
+ for(const id of doors)if((await opened()).includes(id))await act(id);assert.deepEqual((await opened()).filter(id=>/^kit-/.test(id)),[])
+ // An inner drawer and a shelf bring out what stands before them, and go back together with it.
+ for(const [inner,outer] of [['kit-drawer-plates','kit-drawer-pots'],['kit-coffee','kit-niche']]){await act(inner);const now=await opened();assert.ok(now.includes(inner)&&now.includes(outer),'Не открылось вместе: '+inner);await act(outer);assert.deepEqual((await opened()).filter(id=>/^kit-/.test(id)),[],'Осталось открытым: '+inner)}
+ await act('kit-sensor');assert.ok((await opened()).includes('kit-bin'),'Датчик не открыл ящик под мойкой')
+ // The table: 1200 × 800 closed, 1800 × 800 open. The halves part evenly from the middle, the leaf between them lies flush.
+ const box=names=>p.evaluate(names=>{const out={};window.hallwayRoot().updateMatrixWorld(true);window.hallwayRoot().traverseVisible(o=>{if(!o.isMesh||!names.some(n=>o.name===n))return;const {position:a}=o.geometry.attributes,e=o.matrixWorld.elements,b=out[o.name]??=[9,-9,9,-9,9,-9];for(let i=0;i<a.count;i++){const [x,y,z]=[a.getX(i),a.getY(i),a.getZ(i)];for(const k of [0,1,2]){const v=e[k]*x+e[4+k]*y+e[8+k]*z+e[12+k];b[2*k]=Math.min(b[2*k],v);b[2*k+1]=Math.max(b[2*k+1],v)}}});return out},names)
+ const tops=['Крышка левая','Крышка правая','Вставка A','Вставка B'],near=(a,b,d=.002)=>Math.abs(a-b)<d
+ let t=await box(tops);const mid=(t[tops[0]][0]+t[tops[1]][1])/2;assert.ok(near(t[tops[1]][1]-t[tops[0]][0],1.2)&&near(t[tops[0]][1],t[tops[1]][0])&&!t['Вставка B'],'Сложенный стол: '+JSON.stringify(t))
+ await act('liv-table');assert.deepEqual(await flat(),[],'При разложенном столе грани рябят')
+ t=await box(tops);{const [l,r,a,c]=tops.map(n=>t[n]);assert.ok(near(r[1]-l[0],1.8)&&near((l[0]+r[1])/2,mid)&&near(a[0],l[1])&&near(c[0],a[1])&&near(r[0],c[1])&&[r,a,c].every(q=>near(q[3],l[3])),'Разложенный стол: '+JSON.stringify(t))}
+ // Each chair apart from its neighbour, from the drawer of the sink and from the open door of the dishwasher, with the table open and closed.
+ const clear=async state=>{await act('kit-dishwasher');const g=await p.evaluate(()=>{const root=window.hallwayRoot(),out={};root.updateMatrixWorld(true);root.traverseVisible(o=>{if(!o.isMesh)return;const key=/Violin/.test(o.name)&&/^Стул \d$/.test(o.parent.name)?o.parent.name:['Ящик под мойкой • фасад','Посудомойка • фасад'].includes(o.name)?o.name:null;if(!key)return;const {position:a}=o.geometry.attributes,e=o.matrixWorld.elements,b=out[key]??=[9,-9,9,-9];for(let i=0;i<a.count;i++)[0,2].forEach((k,n)=>{const v=e[k]*a.getX(i)+e[4+k]*a.getY(i)+e[8+k]*a.getZ(i)+e[12+k];b[2*n]=Math.min(b[2*n],v);b[2*n+1]=Math.max(b[2*n+1],v)})});return out}),apart=(a,b)=>Math.max(g[a][0]-g[b][1],g[b][0]-g[a][1],g[a][2]-g[b][3],g[b][2]-g[a][3])
+  for(const [a,b,d] of [['Стул 1','Стул 2',.06],['Стул 1','Ящик под мойкой • фасад',.03],['Стул 2','Ящик под мойкой • фасад',.03],['Стул 1','Посудомойка • фасад',.03]])assert.ok(apart(a,b)>=d,`${state}: ${a} и ${b}, зазор ${apart(a,b).toFixed(3)}`);await act('kit-dishwasher')}
+ await clear('Стол разложен');await act('liv-table');await clear('Стол сложен');await act('kit-sensor')
+ // The fridge: one front from the plinth to the upper row. The tap fits under the wall cabinets.
+ {const q=await p.evaluate(()=>{const s={};window.hallwayRoot().traverse(o=>{if(!o.isMesh)return;const k=o.name==='Холодильник • фасад'?'fridge':/^Omoikiri Kanto/.test(o.name)?'tap':null;if(!k)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox,y=o.getWorldPosition(o.position.clone()).y,v=s[k]??=[9,-9];v[0]=Math.min(v[0],b.min.y+y);v[1]=Math.max(v[1],b.max.y+y)});return s});assert.ok(near(q.fridge[0],.103)&&near(q.fridge[1],2.2485),'Фасад холодильника: '+q.fridge);assert.ok(near(q.tap[1],1.495,.003)&&near(q.tap[0],1),'Смеситель: '+q.tap)}
+ // The air conditioner hangs in front of the shelves with the free space its manual asks for: 30 mm over it, 50 at the sides, nothing below within 500.
+ {const q=await p.evaluate(()=>{const b=[9,-9,9,-9,9,-9],under=[];const root=window.hallwayRoot(),each=f=>root.traverseVisible(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();f(o,o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld))});each((o,g)=>{if(/кондиционера$/i.test(o.name))[g.min.x,g.max.x,g.min.y,g.max.y,g.min.z,g.max.z].forEach((v,i)=>b[i]=i%2?Math.max(b[i],v):Math.min(b[i],v))})
+   each((o,g)=>{if(!/ондиционер|кондиционера/i.test(o.name)&&g.max.y<b[2]+.01&&g.max.y>b[2]-.5&&g.max.z>-1.39&&g.min.z<b[5]&&g.max.x>b[0]&&g.min.x<b[1]&&g.max.x-g.min.x<3)under.push(o.name)});return {b,under}})
+  const [x0,x1,y0,y1,z0,z1]=q.b;assert.ok(near(x1-x0,.798,.004)&&near(y1-y0,.295,.008)&&near(z1-z0,.189,.004)&&2.6-y1>.03&&x0+5.01>.05&&-3.773-x1>.05,'Кондиционер: '+JSON.stringify(q.b));assert.deepEqual(q.under,[],'Под кондиционером преграда')}
+ await act('liv-ac');assert.ok((await opened()).includes('liv-ac'),'Кондиционер не включился');await act('liv-ac')
+ // A click on the television turns the picture off and on.
+ const picture=()=>p.evaluate(()=>{let on;window.hallwayRoot().traverse(o=>{if(o.name==='Экран телевизора')on=o.visible});return on}),press=async id=>{const at=await p.evaluate(id=>{for(let y=80;y<innerHeight-90;y+=6)for(let x=10;x<innerWidth-10;x+=6)if([[0,0],[8,0],[0,8],[-8,0],[0,-8]].every(([a,b])=>window.partAt(x+a,y+b)===id))return [x,y]},id);assert.ok(at,'Не видно '+id);await p.mouse.click(...at);await settle()}
+ await go('Гостиная • ТВ-стена');await press('liv-tv');assert.equal(await picture(),false);await press('liv-tv');assert.equal(await picture(),true)
+ await go('Гостиная • Кухня');await press('kit-oven');assert.ok((await opened()).includes('kit-oven'));await act('kit-oven')
+ // The arrows lead somewhere from every view; the wood, the sofa and the table stop the visitor, the hallway and the balcony let through.
+ for(const name of ['Гостиная • Гостиная','Гостиная • Кухня','Гостиная • ТВ-стена']){let moved=0;for(const k of 'wsad'){await go(name);const from=await p.evaluate(()=>window.stand());await p.locator(`[data-k=${k}]`).hover();await p.mouse.down();await p.waitForTimeout(500);await p.mouse.up();const to=await p.evaluate(()=>window.stand());moved+=Math.hypot(to[0]-from[0],to[2]-from[2])>.08}assert.ok(moved>=3,`${name}: ведут только ${moved} стрелки`)}
+ const walk=async(from,to,ms=2500)=>{await stand([...from,...to]);await hold(p,'w',ms);await settle();return p.evaluate(()=>window.stand())}
+ let at=await walk([-2.2,1.5,-.9],[1,1.5,-.9]);assert.ok(at[0]<-1.75,'Прошли сквозь кухню: '+at)
+ at=await walk([-2.3,1.5,.2],[-2.9,1.5,-3]);assert.ok(at[2]>-.6||at[0]>-2.4,'Прошли сквозь диван: '+at)
+ at=await walk([-3.25,1.5,2.6],[-3.25,1.5,-3]);assert.ok(at[2]>1.6||Math.abs(at[0]+3.25)>.6,'Прошли сквозь стол: '+at)
+ at=await walk([-2.4,1.5,2.3],[2,1.5,2.4],4000);assert.ok(at[0]>-.6,'Из гостиной не выйти в коридор: '+at)
+ await act('hall-balcony-door');at=await walk([-1.6,1.5,2.4],[-1.6,1.5,6],4000);assert.ok(at[2]>3.6,'Из гостиной не выйти на балкон: '+at);await act('hall-balcony-door')
+ // «Инженерка» works from here and leaves the room as it was.
+ await go('Гостиная • Гостиная');await p.locator('#hall-systems-toggle').click();await p.waitForTimeout(200);assert.ok(await p.locator('#hall-systems').isVisible());await p.locator('#hall-systems-toggle').click();await p.waitForTimeout(200);assert.ok(await p.locator('#hall-systems').isHidden())
+ // Both plans show the furniture; from above the worktop is in sight under the upper row.
+ const seen=async wanted=>{const ids=await p.evaluate(()=>{const s=new Set();for(let y=60;y<innerHeight-60;y+=9)for(let x=innerWidth*.12;x<innerWidth*.88;x+=9)s.add(window.partAt(x,y));return [...s]});for(const id of wanted)assert.ok(ids.includes(id),'На плане не видно '+id)}
+ await go('Квартира • 3D-план');await seen(['liv-sofa','liv-shelves','liv-table','liv-chairs','kit-frame','kit-worktop','kit-oven']);await go('Квартира • Сверху');await seen(['liv-sofa','liv-table','liv-chairs','kit-worktop','kit-hob','kit-sink','kit-frame']);await go('Гостиная • Кухня')
+ assert.equal(await p.evaluate(()=>{let on=false;window.hallwayRoot().traverse(o=>{if(o.userData.lid)on||=o.visible});return on}),false,'Срезы плана остались в комнате')
+ await p.close()
+ const small=await room(390,844,{deviceScaleFactor:2,isMobile:true,hasTouch:true});await small.waitForFunction(()=>window.hallReady);await enter(small,'hall');await small.waitForFunction(()=>window.livingReady)
+ for(const name of ['Гостиная • Гостиная','Гостиная • Кухня','Гостиная • ТВ-стена']){await visit(small,name);await small.waitForTimeout(300)}
+ assert.deepEqual(await small.evaluate(()=>({page:document.documentElement.scrollWidth,outside:[...document.querySelectorAll('.scene-tools > button, footer nav, #room-toggle')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect()).filter(r=>r.left<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5).length})),{page:390,outside:0},'Гостиная на телефоне не по экрану')
+ await small.screenshot({path:'.preview/phone-living.png'});await small.close()
+}
+// The list of rooms leads straight to each of them, the menu beside it shows only its views. The rooms come by themselves while one looks at the bathroom.
+async function moving(){
+ const p=await newPage(1440,810);await p.goto(url+'bathroom/');await p.waitForFunction(()=>window.bedroomReady&&window.livingReady,null,{timeout:60000})
+ assert.match(await p.locator('header').innerText(),/ВАННАЯ/i)
+ const bar=()=>p.evaluate(()=>{const nav=document.querySelector('footer nav:not([hidden])'),r=document.querySelector('#room-toggle').getBoundingClientRect();return {views:[...nav.children].filter(e=>e.offsetWidth).map(e=>e.textContent),on:nav.querySelector('.on')?.textContent,row:nav.offsetHeight<60,at:[Math.round(r.left),Math.round(r.width)]}}),place=(await bar()).at
+ const plans=['3D-план','Сверху']
+ for(const [id,title,views,on] of [['bedroom','СПАЛЬНЯ',['Кровать','Шкаф','Окно'],'Кровать'],['balcony','БАЛКОН',['Балкон','Вид на город','Двери'],'Балкон'],['living','КУХНЯ-ГОСТИНАЯ',['Гостиная','Кухня','ТВ-стена'],'Гостиная'],['hall','КОРИДОР',['Входная дверь','Щиток','Коридор','Спальня и балкон'],'Коридор']]){
+  await enter(p,'bath');await enter(p,id)
+  assert.deepEqual(await bar(),{views:[...plans,...views],on,row:true,at:place},'Меню помещения '+id);assert.match(await p.locator('header').innerText(),new RegExp(title,'i'))
+  // The plan keeps the room one came from.
+  await p.locator('[data-view="Квартира • 3D-план"]').click();assert.deepEqual((await bar()).views,[...plans,...views],'План потерял помещение '+id)
+ }
+ await enter(p,'bath');const bath=await bar();assert.ok(bath.row&&bath.views.length===14&&bath.on==='Умывальник','Меню ванной: '+JSON.stringify(bath))
+ // What stands behind a wall is not drawn, and the picture is the same as with everything drawn.
+ await enter(p,'bedroom')
+ const same=await p.evaluate(async()=>{
+  const gl=document.querySelector('canvas').getContext('webgl2'),root=window.hallwayRoot(),out=[],frame=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+  const read=()=>{const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,a=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,a);return a},meshes=f=>root.traverse(o=>{if(o.isMesh)f(o)})
+  for(const open of [false,true]){
+   if(open)for(const id of ['hall-bedroom-door','hall-balcony-door','bed-balcony-door'])window.act(id)
+   window.settle()
+   for(const v of [[-.62,1.4,6.68,1.6,.6,4.8],[-.06,1.3,3.85,-1,1.2,2.9],[.62,1.4,6.45,.62,1.2,3.6],[-2.1,1.3,5.5,-1.4,1.2,3.3],[-4.4,1.5,-.7,-1.4,1.2,.3],[-3.1,1.5,2.4,-1,1.3,2.5],[1.8,1.45,2.5,-3,1.25,2.4],[1.7,1.4,-.4,1.7,1.2,2.9]]){
+    window.stand(...v);await frame();const a=read();let gone=0,all=0;meshes(o=>{all++;gone+=o.layers.mask!==1})
+    meshes(o=>{o.layers.mask=1;o.layers.set=()=>{}});document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel',{deltaY:0,cancelable:true}));await frame();const b=read();meshes(o=>{delete o.layers.set})
+    let wrong=0;for(let i=0;i<a.length;i+=4)wrong+=Math.abs(a[i]-b[i])>6||Math.abs(a[i+1]-b[i+1])>6||Math.abs(a[i+2]-b[i+2])>6
+    out.push({v:v.slice(0,3).join(),open,wrong,share:gone/all})
+   }
+  }
+  return out})
+ assert.deepEqual(same.filter(o=>o.wrong>20),[],'Спрятано то, что видно');assert.ok(same[0].share>.5&&same.reduce((sum,o)=>sum+o.share,0)/same.length>.3,'Рисуется то, что за стенами: '+JSON.stringify(same.map(o=>+o.share.toFixed(2))))
+ await p.close()
+}
 try{
- await Promise.all([network(),phone(),galleryAndDecors(),clicks(),surfacesAndSystems(),popupsAndExport(),photosInCards(),realism(),hallway(),bedroom()])
+ // node scripts/smoke.mjs living hallway: only these parts.
+ const only=process.argv.slice(2),parts=[network,phone,galleryAndDecors,clicks,surfacesAndSystems,popupsAndExport,photosInCards,realism,hallway,bedroom,living,moving]
+ await Promise.all(parts.filter(part=>!only.length||only.includes(part.name)).map(part=>part()))
  assert.deepEqual(errors,[])
- console.log('OK · 28 ракурсов · коридор · спальня · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка · реализм · телефон · обрыв сети · большие экраны')
+ console.log('OK · 28 ракурсов · коридор · спальня · гостиная · 11 декоров × 3 поверхности · 3D-план · подсказки · фото в карточках · место WC-бокса · клики по предметам · инженерка · мобильное управление · первая загрузка · реализм · телефон · обрыв сети · большие экраны')
 }finally{await b.close();server.close()}

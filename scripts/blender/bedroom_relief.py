@@ -171,14 +171,14 @@ for k in range(12):
     air += 1 / (1 + top * top)
 air /= 12
 # Ленты у левого и правого края: свет выходит из зазора и с боковины шкафа, поэтому светит полоса от 6 до 110 мм перед камнем и дальше сама боковина, слабо и широко: она доводит скользящий свет до середины.
-# Третья лента — по верхней кромке изголовья, под нижним краем панно.
+# Третья лента — по верхней кромке изголовья, под нижним краем панно. Четвёртая — под потолком, такая же, как боковые.
 glow = []
-for dx, dy in ((-1, 0), (1, 0), (0, 1)):
-    dist = (x + W / 2 if dx < 0 else W / 2 - x) + .022 if dx else y + H / 2 + .012; total = np.zeros_like(h); toward = nrm[..., 0] * dx if dx else -nrm[..., 1]
+for dx, dy in ((-1, 0), (1, 0), (0, 1), (0, -1)):
+    dist = (x + W / 2 if dx < 0 else W / 2 - x) + .022 if dx else (y + H / 2 + .012 if dy > 0 else H / 2 - y + .022); total = np.zeros_like(h); toward = nrm[..., 0] * dx if dx else -dy * nrm[..., 1]
     steps = sorted({max(round(q * PPM / 1138), 1) for q in (1, 2, 3, 4, 6, 8, 11, 15, 20, 27, 36, 48, 64)})
     tops = np.zeros_like(h)
     for q in steps: tops = np.maximum(tops, (shifted(dx * q, dy * q) - h) / (q * px))
-    for up, part in ((.010, .34), (.028, .27), (.055, .22), (.095, .17), (.20, .8), (.38, 1.0)) if dx else ((.030, .40), (.055, .35), (.085, .25), (.20, .25)):
+    for up, part in ((.010, .34), (.028, .27), (.055, .22), (.095, .17), (.20, .8), (.38, 1.0)) if dy < 1 else ((.030, .40), (.055, .35), (.085, .25), (.20, .25)):
         rise = (up + .012 - h * .6) / dist; vis = step(rise - tops, -.05, .07); length = np.sqrt(1 + rise * rise)
         lit = np.clip((toward + nrm[..., 2] * rise) / length, 0, None); total += part * vis * lit * .05 / (dist * length + .012)
     glow.append(total)
@@ -186,6 +186,6 @@ print(f'свет: {time.time() - start:.0f} с, лента у края {glow[0].
 raw = lambda name, v: np.clip(v * 255 + .5, 0, 255).astype(np.uint8).tofile(OUT + f'{NAME}-{name}.raw')
 # Патина: где стёрто рукой, там светло. Гребень выше соседей — 1, дно и щели — 0.
 worn = np.clip(.5 + (h - blur(h, .012)) / .012, 0, 1) * .62 + .38 * np.clip(air * 1.5 - .25, 0, 1); worn = np.clip(worn + .07 * fbm(x * 7, y * 7, 4, 90) + .05 * fbm(x * 160, y * 160, 2, 91), 0, 1)
-# Синий канал нормали лишний: его займёт патина. В свете: открытость, боковые ленты, лента изголовья.
-raw('normal', np.stack([nrm[..., 0] * .5 + .5, nrm[..., 1] * .5 + .5, worn], -1)); raw('light', np.stack([air, np.sqrt(np.clip(glow[0] + glow[1], 0, 1)), np.sqrt(np.clip(glow[2], 0, 1))], -1))
+# Синий канал нормали лишний: его займёт патина. В свете: открытость, боковые ленты с верхней, лента изголовья.
+raw('normal', np.stack([nrm[..., 0] * .5 + .5, nrm[..., 1] * .5 + .5, worn], -1)); raw('light', np.stack([air, np.sqrt(np.clip(glow[0] + glow[1] + glow[3], 0, 1)), np.sqrt(np.clip(glow[2], 0, 1))], -1))
 h.tofile(OUT + NAME + '-height.f32'); json.dump({'width': nx, 'height': ny, 'w': W, 'h': H, 'top': float(h.max())}, open(OUT + NAME + '.json', 'w'))

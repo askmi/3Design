@@ -21,7 +21,7 @@ const devices=Object.fromEntries(Object.entries(panel.devices).map(([id,{title,r
  const note=line?[`Линия ${line.line}: ${line.load}`,rating,line.cable,line.rcd?'УЗО '+line.rcd:'без УЗО'].join(' · '):fed.length?`${rating} · линии ${fed.join(', ')}`:rating
  return ['el-'+id,{name:line?`${id} · ${line.load}`:title,refs:[ref],...note&&{note}}]
 }))
-export const loadObjects=()=>({...read('src/rooms/bathroom/objects.json'),...read('src/rooms/hallway/objects.json'),...read('src/rooms/bedroom/objects.json'),...devices})
+export const loadObjects=()=>({...read('src/rooms/bathroom/objects.json'),...read('src/rooms/hallway/objects.json'),...read('src/rooms/bedroom/objects.json'),...read('src/rooms/living/objects.json'),...devices})
 // The hash in the name makes a stale photo visible as a missing file.
 export const samplePath=item=>/\.(png|jpe?g|webp)$/.test(item.path??'')?samples+item.id+'-'+item.hash.slice(0,8)+'.jpg':null
 function samplePaths(items){
