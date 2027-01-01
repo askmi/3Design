@@ -1,4 +1,4 @@
-// The sofa along the wall, the chaise at the window: MONONOVA Franke, 2700 mm, in light grey rogozhka. The mesh: scripts/blender/living_soft.py.
+// The sofa along the wall, the chaise at the window: MONONOVA Franke, 2700 mm, in warm greige rogozhka. The mesh: scripts/blender/living_soft.py.
 import * as T from 'three'
 import {chance} from '../soft.js'
 
@@ -49,6 +49,8 @@ const fragment=[['#include <normal_fragment_maps>',`{
  float grain=sofaNoise(lie*420.+5.);
  float t=1.+.80*(s.b-.5)+.10*(grain-.5);
  diffuseColor.rgb*=t*(.70+.38*s.a);
+ // A melange of two yarns: the dark threads lean to walnut, the pale ones to undyed linen.
+ diffuseColor.rgb*=mix(vec3(1.03,.985,.94),vec3(.99,1.005,1.025),smoothstep(.36,.64,s.b));
  // Where the two seat modules meet (x -3.866) there is a narrow dark gap with a soft shadow, the piping inside it included.
  float joint=abs(hallPos.x+3.866),low=step(hallPos.y,.47)*step(hallPos.z,-.385);
  diffuseColor.rgb*=1.-low*(.34*exp(-pow(joint/.008,2.))+.16*exp(-pow(joint/.034,2.)));
@@ -63,7 +65,7 @@ const fragment=[['#include <normal_fragment_maps>',`{
 export function sofa({mesh,as,blocks,make,shade,sofa}){
  const weave=rogozhka(matchMedia('(max-width:900px)').matches?512:1024)
  const woven=(name,color)=>make(name,color,.95,0,{vertexColors:true},{key:'sofa yarn',head,uniforms:{yarn:{value:weave}},fragment})
- const skin={sofa:[woven('Ткань дивана',0x959798),'Диван'],welt:[woven('Кант дивана',0x808284),'Кант дивана'],pillow:[woven('Ткань подушек',0x999b9c),'Подушка'],legs:[make('Опоры дивана',0x161616,.42,.55),'Опоры дивана']}
+ const skin={sofa:[woven('Ткань дивана',0x7c736a),'Диван'],welt:[woven('Кант дивана',0x665d54),'Кант дивана'],pillow:[woven('Ткань подушек',0x80776d),'Подушка'],legs:[make('Опоры дивана',0x161616,.42,.55),'Опоры дивана']}
  // --- the sofa along the wall, the chaise at the window ---
  as('liv-sofa',()=>{
   for(const {name,geometry} of sofa){const [material,label]=skin[name]
