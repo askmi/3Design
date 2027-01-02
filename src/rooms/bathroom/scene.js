@@ -938,6 +938,12 @@ async function upload(root){
 // The bedroom is built with the hallway, its furniture loads when somebody goes there: src/rooms/bedroom/.
 // The kitchen and living room load the same way: src/rooms/living/. The room one stands in comes first.
 let bedroom,bedroomComing,living,livingComing
+// The shaders of a room go to the graphics card a few at a time. All at once they hold up every frame, the click on another room too.
+async function compiled(root){
+ const meshes=new Map();root.traverse(o=>{for(const m of [o.material].flat())if(m&&!meshes.has(m))meshes.set(m,o)})
+ const list=[...new Set(meshes.values())]
+ for(let i=0;i<list.length;i+=6){const some=list.slice(i,i+6);await R.compileAsync({traverse:run=>some.forEach(run),traverseVisible(){}},camera,scene);await new Promise(requestAnimationFrame)}
+}
 // Mirrors draw with their own variant of every shader: both are ready before the room is seen.
 async function reflected(root){const small=new T.WebGLRenderTarget(4,4),now=R.getRenderTarget();R.setRenderTarget(small);const ready=R.compileAsync(root,camera,scene);R.setRenderTarget(now);await ready;small.dispose()}
 async function furnishRoom(load){
@@ -945,8 +951,7 @@ async function furnishRoom(load){
  const {furnish}=await load(),built=await furnish()
  allParts.push(...[...parts.keys()].slice(allParts.length));hallway.root.updateMatrixWorld(true)
  if(built.wood){woods.push(built.wood);originalNames.push(built.wood.name);applyWood(selectedWood,selectedMap)}
- await reflected(hallway.root)
- await R.compileAsync(hallway.root,camera,scene);await upload(hallway.root)
+ await compiled(hallway.root);await reflected(hallway.root);await upload(hallway.root)
  built.show();return built
 }
 // With a mouse at hand the other rooms come while one still looks at the bathroom, in the moments nobody moves: then the way there takes no waiting.
@@ -967,7 +972,7 @@ const openHallway=()=>hallwayComing??=(async()=>{
  setup({...given,files:files.bedroom});room.setup({...given,faucet,files:{...files.living,laptop:files.bedroom.laptop,linen:files.bedroom.linen}})
  const built=await buildHallway({renderer:R,scene,files:{...files.hall,clothes:files.bedroom.clothes},texture,parts,mechanism,mechanisms,actions,toggle,bathDoor:doorLevers[0].parent,wood:doorNoce,bathroomMirror:mirror})
  allParts.push(...[...parts.keys()].slice(allParts.length));hallViews={...views,...bedViews,...room.views};woods.push(built.oak);originalNames.push(built.oak.name);applyWood(selectedWood,selectedMap)
- built.update(false,lampLevel.value);built.root.updateMatrixWorld(true);await reflected(built.root);await R.compileAsync(built.root,camera,scene);await upload(built.root)
+ built.update(false,lampLevel.value);built.root.updateMatrixWorld(true);await compiled(built.root);await reflected(built.root);await upload(built.root)
  flatShell={...plan,...plan.buildFlat({root:built.root,parts,outside:planOutside,cap:planCut,shadow:flatShadow()})};scene.add(flatShell.group)
  hallway=built;hall.visible=false;watchHallway();dirty=true;window.hallReady=true
 })().catch(error=>{hallwayComing=undefined;throw error})
